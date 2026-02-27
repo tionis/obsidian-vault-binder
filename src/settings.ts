@@ -1,12 +1,21 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 import VaultBinderPlugin from "./main";
 
+export type EpubChapterSortMode =
+	| "path-asc"
+	| "path-desc"
+	| "title-asc"
+	| "title-desc"
+	| "modified-asc"
+	| "modified-desc";
+
 export interface EpubExportProfile {
 	id: string;
 	name: string;
 	tagQuery: string;
 	requireAllTags: boolean;
 	outputFolder: string;
+	sortMode: EpubChapterSortMode;
 }
 
 export interface VaultBinderSettings {
@@ -17,6 +26,7 @@ export interface VaultBinderSettings {
 	enableProfileEpubExportCommand: boolean;
 	tagSelectionQuery: string;
 	tagSelectionRequireAll: boolean;
+	tagSelectionSortMode: EpubChapterSortMode;
 	exportProfiles: EpubExportProfile[];
 	defaultExportProfileId: string;
 	exportVersionByKey: Record<string, number>;
@@ -30,13 +40,20 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	enableProfileEpubExportCommand: true,
 	tagSelectionQuery: "#lorebook",
 	tagSelectionRequireAll: false,
+	tagSelectionSortMode: "path-asc",
 	exportProfiles: [createDefaultExportProfile("#lorebook")],
 	defaultExportProfileId: "default-profile",
 	exportVersionByKey: {},
 };
 
 export function ensureExportProfiles(settings: VaultBinderSettings): void {
+	settings.tagSelectionSortMode = normalizeChapterSortMode(settings.tagSelectionSortMode);
+
 	if (settings.exportProfiles.length > 0) {
+		for (const profile of settings.exportProfiles) {
+			profile.sortMode = normalizeChapterSortMode(profile.sortMode);
+		}
+
 		const hasDefault = settings.exportProfiles.some(
 			(profile) => profile.id === settings.defaultExportProfileId
 		);
@@ -58,6 +75,7 @@ function createDefaultExportProfile(tagQuery: string): EpubExportProfile {
 		tagQuery: tagQuery.trim().length > 0 ? tagQuery : "#lorebook",
 		requireAllTags: false,
 		outputFolder: "",
+		sortMode: "path-asc",
 	};
 }
 
@@ -66,6 +84,21 @@ function createExportProfileId(): string {
 		return crypto.randomUUID();
 	}
 	return `profile-${Date.now()}`;
+}
+
+function normalizeChapterSortMode(value: unknown): EpubChapterSortMode {
+	if (
+		value === "path-asc" ||
+		value === "path-desc" ||
+		value === "title-asc" ||
+		value === "title-desc" ||
+		value === "modified-asc" ||
+		value === "modified-desc"
+	) {
+		return value;
+	}
+
+	return "path-asc";
 }
 
 export class VaultBinderSettingTab extends PluginSettingTab {
@@ -167,6 +200,24 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
+			.setName("Tag selection chapter sort")
+			.setDesc("Controls chapter order for tag selection exports.")
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOption("path-asc", "Path (a to z)")
+					.addOption("path-desc", "Path (z to a)")
+					.addOption("title-asc", "Title (a to z)")
+					.addOption("title-desc", "Title (z to a)")
+					.addOption("modified-asc", "Modified time (oldest first)")
+					.addOption("modified-desc", "Modified time (newest first)")
+					.setValue(this.plugin.settings.tagSelectionSortMode)
+					.onChange(async (value) => {
+						this.plugin.settings.tagSelectionSortMode = normalizeChapterSortMode(value);
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
 			.setName("Enable profile epub export command")
 			.setDesc(
 				"Adds a command that lets you pick a configured export profile and build an epub."
@@ -258,6 +309,24 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 				);
 
 			new Setting(profileContainer)
+				.setName("Chapter sort")
+				.setDesc("Controls chapter order in the generated ebook.")
+				.addDropdown((dropdown) =>
+					dropdown
+						.addOption("path-asc", "Path (a to z)")
+						.addOption("path-desc", "Path (z to a)")
+						.addOption("title-asc", "Title (a to z)")
+						.addOption("title-desc", "Title (z to a)")
+						.addOption("modified-asc", "Modified time (oldest first)")
+						.addOption("modified-desc", "Modified time (newest first)")
+						.setValue(profile.sortMode)
+						.onChange(async (value) => {
+							profile.sortMode = normalizeChapterSortMode(value);
+							await this.plugin.saveSettings();
+						})
+				);
+
+			new Setting(profileContainer)
 				.setName("Delete profile")
 				.setDesc("Remove this profile.")
 				.addButton((button) =>
@@ -265,10 +334,10 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 						.setButtonText("Delete profile")
 						.setWarning()
 						.onClick(async () => {
-								this.plugin.settings.exportProfiles = this.plugin.settings.exportProfiles.filter(
-									(entry) => entry.id !== profile.id
-								);
-								ensureExportProfiles(this.plugin.settings);
+							this.plugin.settings.exportProfiles = this.plugin.settings.exportProfiles.filter(
+								(entry) => entry.id !== profile.id
+							);
+							ensureExportProfiles(this.plugin.settings);
 							await this.plugin.saveSettings();
 							this.display();
 						})
@@ -285,6 +354,7 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 						tagQuery: "#lorebook",
 						requireAllTags: false,
 						outputFolder: "",
+						sortMode: "path-asc",
 					});
 					ensureExportProfiles(this.plugin.settings);
 					await this.plugin.saveSettings();

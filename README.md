@@ -22,6 +22,8 @@ Collection export is configured in plugin settings:
 - `Require all tags for selection`:
   - Off: notes with any query tag are included.
   - On: notes must contain every query tag.
+- `Tag selection chapter sort`:
+  - Path/title/modified-time ordering for generated chapters.
 
 ## Profile export
 
@@ -32,6 +34,7 @@ Each profile includes:
 - Name (used in book title and file name)
 - Tag query
 - Match mode (all tags vs any tag)
+- Chapter sort mode (path/title/modified time)
 - Optional output folder (vault-relative)
 
 Use the command **Export book profile as epub** to select and export a profile.

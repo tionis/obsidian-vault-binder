@@ -1,6 +1,7 @@
 import { Notice, normalizePath } from "obsidian";
 import type VaultBinderPlugin from "../main";
 import { buildEpubBook } from "../epub/buildEpubBook";
+import { sortMarkdownFilesForExport } from "../epub/chapterSorting";
 import { commitExportVersion, getPendingExportVersion } from "../epub/exportVersioning";
 import { buildRenderableChapters, getMatchingFilesForTagQuery, parseTagQuery } from "../epub/tagQuerySelection";
 
@@ -18,8 +19,11 @@ export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promi
 		return;
 	}
 
-	matchingFiles.sort((left, right) => left.path.localeCompare(right.path));
-	const { chapters, assets, skipped } = await buildRenderableChapters(plugin, matchingFiles);
+	const sortedFiles = sortMarkdownFilesForExport(
+		matchingFiles,
+		plugin.settings.tagSelectionSortMode
+	);
+	const { chapters, assets, skipped } = await buildRenderableChapters(plugin, sortedFiles);
 
 	if (chapters.length === 0) {
 		new Notice(

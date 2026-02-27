@@ -2,6 +2,7 @@ import { Notice, SuggestModal, normalizePath } from "obsidian";
 import type VaultBinderPlugin from "../main";
 import type { EpubExportProfile } from "../settings";
 import { buildEpubBook } from "../epub/buildEpubBook";
+import { sortMarkdownFilesForExport } from "../epub/chapterSorting";
 import { commitExportVersion, getPendingExportVersion } from "../epub/exportVersioning";
 import { buildRenderableChapters, getMatchingFilesForTagQuery, parseTagQuery } from "../epub/tagQuerySelection";
 
@@ -47,8 +48,8 @@ async function exportUsingProfile(
 		return;
 	}
 
-	matchingFiles.sort((left, right) => left.path.localeCompare(right.path));
-	const { chapters, assets, skipped } = await buildRenderableChapters(plugin, matchingFiles);
+	const sortedFiles = sortMarkdownFilesForExport(matchingFiles, profile.sortMode);
+	const { chapters, assets, skipped } = await buildRenderableChapters(plugin, sortedFiles);
 	if (chapters.length === 0) {
 		new Notice(
 			`Matched ${matchingFiles.length} notes for "${profile.name}", but none contained currently supported renderable blocks.`
@@ -122,6 +123,7 @@ class ExportProfileSuggestModal extends SuggestModal<EpubExportProfile> {
 		const details = [
 			profile.tagQuery.length > 0 ? profile.tagQuery : "(no tags)",
 			profile.requireAllTags ? "all tags" : "any tag",
+			describeProfileSortMode(profile.sortMode),
 			profile.outputFolder.length > 0 ? profile.outputFolder : "vault root",
 		];
 		el.createEl("small", { text: details.join(" | ") });
@@ -189,6 +191,26 @@ function normalizeOutputFolder(value: string): string {
 function sanitizeFileName(value: string): string {
 	const sanitized = value.replace(/[\\/:*?"<>|]/g, "-").trim();
 	return sanitized.length > 0 ? sanitized : "vault-binder-profile";
+}
+
+function describeProfileSortMode(sortMode: EpubExportProfile["sortMode"]): string {
+	if (sortMode === "path-desc") {
+		return "path Z-A";
+	}
+	if (sortMode === "title-asc") {
+		return "title A-Z";
+	}
+	if (sortMode === "title-desc") {
+		return "title Z-A";
+	}
+	if (sortMode === "modified-asc") {
+		return "oldest first";
+	}
+	if (sortMode === "modified-desc") {
+		return "newest first";
+	}
+
+	return "path A-Z";
 }
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
