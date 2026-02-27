@@ -5,12 +5,16 @@ export interface VaultBinderSettings {
 	enableFancyStoryAnalyzer: boolean;
 	enableXhtmlPreviewCommand: boolean;
 	enableEpubExportCommand: boolean;
+	enableTagSelectionEpubExportCommand: boolean;
+	tagSelectionQuery: string;
 }
 
 export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	enableFancyStoryAnalyzer: true,
 	enableXhtmlPreviewCommand: true,
 	enableEpubExportCommand: true,
+	enableTagSelectionEpubExportCommand: true,
+	tagSelectionQuery: "#lorebook",
 };
 
 export class VaultBinderSettingTab extends PluginSettingTab {
@@ -63,6 +67,35 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.enableEpubExportCommand)
 					.onChange(async (value) => {
 						this.plugin.settings.enableEpubExportCommand = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Enable tag selection epub export command")
+			.setDesc(
+				"Adds a command that exports all notes matching the configured tag query into a multi-chapter epub."
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.enableTagSelectionEpubExportCommand)
+					.onChange(async (value) => {
+						this.plugin.settings.enableTagSelectionEpubExportCommand = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Tag selection query")
+			.setDesc(
+				"Comma or space-separated tags. Notes matching any tag are included in collection export."
+			)
+			.addText((text) =>
+				text
+					.setPlaceholder("#lorebook #campaign")
+					.setValue(this.plugin.settings.tagSelectionQuery)
+					.onChange(async (value) => {
+						this.plugin.settings.tagSelectionQuery = value.trim();
 						await this.plugin.saveSettings();
 					})
 			);
