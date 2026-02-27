@@ -1,7 +1,12 @@
 import type {
 	CaptionedImageNode,
 	ConversationNode,
+	DataHeaderNode,
+	EmailNode,
+	FamilyTreeNode,
+	InfoboxNode,
 	LetterNode,
+	MarkdownTable,
 	PageBreakNode,
 	PoemNode,
 	QuotationNode,
@@ -41,6 +46,22 @@ function renderNode(node: SupportedNode): string {
 
 	if (node.type === "pageBreak") {
 		return renderPageBreakNode(node);
+	}
+
+	if (node.type === "dataHeader") {
+		return renderDataHeaderNode(node);
+	}
+
+	if (node.type === "email") {
+		return renderEmailNode(node);
+	}
+
+	if (node.type === "infobox") {
+		return renderInfoboxNode(node);
+	}
+
+	if (node.type === "familyTree") {
+		return renderFamilyTreeNode(node);
 	}
 
 	return "";
@@ -131,6 +152,141 @@ function renderPageBreakNode(node: PageBreakNode): string {
 	return `<hr class="vb-page-break vb-page-break-${escapeHtml(node.size)}" data-line="${node.line}" />`;
 }
 
+function renderDataHeaderNode(node: DataHeaderNode): string {
+	const variantClass = `vb-data-header-${escapeHtml(node.variant)}`;
+	const titleParts = node.titleParts
+		.map((part) => `<span class="vb-data-header-part">${escapeHtml(part)}</span>`)
+		.join("");
+	const title = titleParts.length > 0 ? `<header class="vb-data-header-title">${titleParts}</header>` : "";
+	const icon = node.iconRef
+		? `<p class="vb-image-ref vb-data-header-icon ${node.iconNoBorder ? "vb-no-border" : ""}">Icon: ${escapeHtml(node.iconRef)}</p>`
+		: "";
+	const table = node.table ? renderMarkdownTable(node.table, "vb-data-header-table") : "";
+	const body = renderParagraphs(node.body);
+
+	return `<section class="vb-data-header ${variantClass}" data-line="${node.line}">
+${title}
+${icon}
+${table}
+${body}
+</section>`;
+}
+
+function renderEmailNode(node: EmailNode): string {
+	const fields = node.fields
+		.map((field) => {
+			const value = field.value ? escapeHtml(field.value).replace(/\r?\n/g, "<br/>") : "&nbsp;";
+			return `<div class="vb-email-field ${field.separator ? "vb-email-field-separator" : ""}">
+<dt>${escapeHtml(field.label)}</dt>
+<dd>${value}</dd>
+</div>`;
+		})
+		.join("\n");
+
+	const fieldsHtml = fields.length > 0 ? `<dl class="vb-email-fields">${fields}</dl>` : "";
+	const body = renderParagraphs(node.body);
+
+	return `<section class="vb-email" data-line="${node.line}">
+${fieldsHtml}
+${body}
+</section>`;
+}
+
+function renderInfoboxNode(node: InfoboxNode): string {
+	const title = node.title
+		? `<h3 class="vb-infobox-title vb-infobox-title-${escapeHtml(node.titleStyle)}">${escapeHtml(node.title)}</h3>`
+		: "";
+	const cover = node.coverImageRef
+		? `<p class="vb-image-ref vb-infobox-cover">Cover: ${escapeHtml(node.coverImageRef)}</p>`
+		: "";
+	const icon = node.iconImageRef
+		? `<p class="vb-image-ref vb-infobox-icon">Icon: ${escapeHtml(node.iconImageRef)}</p>`
+		: "";
+	const background = node.backgroundImageRef
+		? `<p class="vb-image-ref vb-infobox-background">Background: ${escapeHtml(node.backgroundImageRef)}</p>`
+		: "";
+	const table = node.table ? renderMarkdownTable(node.table, "vb-infobox-table") : "";
+	const body = renderParagraphs(node.body);
+	const footer = node.footer ? `<footer class="vb-infobox-footer">${renderParagraphs(node.footer)}</footer>` : "";
+	const classes = [
+		"vb-infobox",
+		`vb-infobox-${escapeHtml(node.alignment)}`,
+		node.corners ? "vb-infobox-corners" : "",
+		node.hideTableHeader ? "vb-infobox-no-header" : "",
+	]
+		.filter(Boolean)
+		.join(" ");
+
+	return `<aside class="${classes}" data-line="${node.line}">
+${title}
+${cover}
+${icon}
+${background}
+${table}
+${body}
+${footer}
+</aside>`;
+}
+
+function renderFamilyTreeNode(node: FamilyTreeNode): string {
+	const roots = node.roots.map((root) => renderFamilyTreePerson(root)).join("\n");
+	return `<section class="vb-family-tree vb-family-tree-${escapeHtml(node.source)}" data-line="${node.line}">
+<ul class="vb-family-list">
+${roots}
+</ul>
+</section>`;
+}
+
+function renderFamilyTreePerson(person: FamilyTreeNode["roots"][number]): string {
+	let spouse: string | null = null;
+	let startIndex = 0;
+
+	if (person.spouseWithFirstChild && person.children.length > 0) {
+		const partner = person.children[0];
+		spouse = partner?.name ?? null;
+		startIndex = 1;
+	}
+
+	const descendants = person.children
+		.slice(startIndex)
+		.map((child) => renderFamilyTreePerson(child))
+		.join("\n");
+	const spouseHtml = spouse ? `<span class="vb-family-spouse">spouse: ${escapeHtml(spouse)}</span>` : "";
+	const childrenHtml =
+		descendants.length > 0 ? `<ul class="vb-family-list vb-family-children">${descendants}</ul>` : "";
+
+	return `<li class="vb-family-person">
+<span class="vb-family-name">${escapeHtml(person.name)}</span>${spouseHtml}
+${childrenHtml}
+</li>`;
+}
+
+function renderMarkdownTable(table: MarkdownTable, className: string): string {
+	const header = table.headers
+		? `<thead><tr>${table.headers.map((cell) => `<th>${escapeHtml(cell)}</th>`).join("")}</tr></thead>`
+		: "";
+	const rows = table.rows
+		.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`)
+		.join("\n");
+	return `<table class="${className}">
+${header}
+<tbody>
+${rows}
+</tbody>
+</table>`;
+}
+
+function renderParagraphs(body: string): string {
+	if (body.trim().length === 0) {
+		return "";
+	}
+
+	return body
+		.split(/\r?\n\r?\n/)
+		.map((paragraph) => `<p>${escapeHtml(paragraph).replace(/\r?\n/g, "<br/>")}</p>`)
+		.join("\n");
+}
+
 function buildXhtmlDocument(title: string, body: string): string {
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
@@ -166,6 +322,37 @@ body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin:
 .vb-page-break-thin { margin: 0.8rem 0; }
 .vb-page-break-large { margin: 1.8rem 0; }
 .vb-page-break-x-large { margin: 2.6rem 0; }
+.vb-data-header { border: 1px solid #c8d5e0; margin: 0 0 1rem 0; padding: 0.8rem; }
+.vb-data-header-title { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem 0.8rem; margin-bottom: 0.4rem; font-weight: 700; }
+.vb-data-header-part:nth-child(odd) { text-align: left; }
+.vb-data-header-part:nth-child(even) { text-align: right; }
+.vb-data-header-icon { margin: 0 0 0.45rem 0; }
+.vb-data-header .vb-no-border { border: none; }
+.vb-data-header-table { margin: 0 0 0.6rem 0; width: 100%; border-collapse: collapse; }
+.vb-data-header-table th, .vb-data-header-table td { border: 1px solid #c8d5e0; padding: 0.2rem 0.45rem; }
+.vb-email { border: 1px solid #aaa; margin: 0 0 1rem 0; padding: 0.8rem; font-family: "Courier New", Courier, monospace; }
+.vb-email-fields { margin: 0 0 0.8rem 0; }
+.vb-email-field { display: grid; gap: 0.5rem; grid-template-columns: 7rem 1fr; margin: 0; padding: 0.15rem 0; }
+.vb-email-field dt { font-weight: 700; text-align: right; }
+.vb-email-field dd { margin: 0; border: 1px solid #bbb; min-height: 1.2rem; padding: 0.1rem 0.3rem; }
+.vb-email-field-separator { border-bottom: 1px solid #bbb; margin-bottom: 0.35rem; padding-bottom: 0.45rem; }
+.vb-infobox { border: 1px solid #b5bcc2; margin: 0 0 1rem 0; max-width: 22rem; padding: 0.65rem; }
+.vb-infobox-left { margin-right: auto; }
+.vb-infobox-center { margin-left: auto; margin-right: auto; }
+.vb-infobox-right { margin-left: auto; }
+.vb-infobox-full-width { max-width: 100%; }
+.vb-infobox-title { margin: 0 0 0.45rem 0; text-align: center; }
+.vb-infobox-title-h1 { border-bottom: 1px solid #aab3ba; padding-bottom: 0.2rem; }
+.vb-infobox-table { border-collapse: collapse; margin: 0 0 0.5rem 0; width: 100%; }
+.vb-infobox-table th, .vb-infobox-table td { border: 1px solid #cfd5db; padding: 0.2rem 0.35rem; }
+.vb-infobox-no-header .vb-infobox-table thead { display: none; }
+.vb-infobox-footer { border-top: 1px dashed #9ca4ac; margin-top: 0.55rem; padding-top: 0.45rem; }
+.vb-family-tree { border: 1px solid #cfd5db; margin: 0 0 1rem 0; overflow-x: auto; padding: 0.8rem; }
+.vb-family-list { list-style: none; margin: 0; padding-left: 1rem; }
+.vb-family-person { margin: 0.3rem 0; }
+.vb-family-name { font-weight: 700; }
+.vb-family-spouse { color: #4f5961; margin-left: 0.45rem; }
+.vb-family-children { border-left: 1px solid #cfd5db; margin-left: 0.55rem; padding-left: 0.85rem; }
 </style>
 </head>
 <body>
