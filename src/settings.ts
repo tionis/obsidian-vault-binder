@@ -3,10 +3,12 @@ import VaultBinderPlugin from "./main";
 
 export interface VaultBinderSettings {
 	enableFancyStoryAnalyzer: boolean;
+	enableXhtmlPreviewCommand: boolean;
 }
 
 export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	enableFancyStoryAnalyzer: true,
+	enableXhtmlPreviewCommand: true,
 };
 
 export class VaultBinderSettingTab extends PluginSettingTab {
@@ -31,6 +33,20 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.enableFancyStoryAnalyzer)
 					.onChange(async (value) => {
 						this.plugin.settings.enableFancyStoryAnalyzer = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Enable xhtml preview command")
+			.setDesc(
+				"Adds a command that parses supported callouts and renders an epub-safe xhtml preview."
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.enableXhtmlPreviewCommand)
+					.onChange(async (value) => {
+						this.plugin.settings.enableXhtmlPreviewCommand = value;
 						await this.plugin.saveSettings();
 					})
 			);
