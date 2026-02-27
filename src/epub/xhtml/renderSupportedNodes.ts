@@ -395,6 +395,17 @@ function renderAutopsyNode(node: AutopsyNode): string {
 	const sections = node.sections
 		.map((section) => {
 			const title = section.title ?? section.id;
+			const area = resolveAutopsyArea(section.id);
+			const sectionClasses = [
+				"vb-autopsy-section",
+				`vb-autopsy-${escapeHtml(section.id)}`,
+				section.metadata.includes("inline") ? "vb-autopsy-inline" : "",
+				section.metadata.includes("hr") ? "vb-autopsy-hr" : "",
+				section.metadata.includes("no-dots") ? "vb-autopsy-no-dots" : "",
+			]
+				.filter(Boolean)
+				.join(" ");
+			const areaStyle = area ? ` style="grid-area: ${escapeHtml(area)};"` : "";
 			const metadata =
 				section.metadata.length > 0
 					? `<p class="vb-autopsy-meta">${section.metadata.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</p>`
@@ -409,7 +420,7 @@ ${section.checklist.map((item) => `<li>${escapeHtml(item)}</li>`).join("\n")}
 				.map((table, index) => renderMarkdownTable(table, `vb-autopsy-table vb-autopsy-table-${index + 1}`))
 				.join("\n");
 			const body = renderParagraphs(section.body);
-			return `<section class="vb-autopsy-section vb-autopsy-${escapeHtml(section.id)}" data-line="${section.line}">
+			return `<section class="${sectionClasses}" data-line="${section.line}"${areaStyle}>
 <h4>${escapeHtml(title)}</h4>
 ${metadata}
 ${checklist}
@@ -422,6 +433,31 @@ ${body}
 	return `<section class="vb-autopsy" data-line="${node.line}">
 ${sections}
 </section>`;
+}
+
+function resolveAutopsyArea(sectionId: string): string | null {
+	const knownAreas: Record<string, string> = {
+		decedent: "decedent",
+		species: "species",
+		gender: "gender",
+		age: "age",
+		residence: "residence",
+		occupation: "occupation",
+		circumstances: "circumstances",
+		remarks: "remarks",
+		description: "description",
+		"marks-wounds": "marks-wounds",
+		body: "body",
+		cause: "cause",
+		time: "time",
+		recommendations: "recommendations",
+		footnote: "footnote",
+		date: "date",
+		city: "city",
+		signature: "signature",
+	};
+
+	return knownAreas[sectionId] ?? null;
 }
 
 function renderAsideNode(node: AsideNode): string {
@@ -694,7 +730,16 @@ body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin:
 .vb-note-accent.note-accent-4 { border-left-color: #07a47b; }
 .vb-note-accent.note-accent-5 { border-left-color: #0d76a3; }
 .vb-note-accent.note-accent-6 { border-left-color: #1f5e6e; }
-.vb-autopsy { border: 1px solid #c2c9d1; display: grid; gap: 0.55rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 1rem 0; padding: 0.6rem; }
+.vb-autopsy { border: 1px solid #c2c9d1; display: grid; gap: 0.55rem; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-areas:
+"decedent decedent species species gender age"
+"residence residence residence occupation occupation occupation"
+"circumstances circumstances circumstances circumstances circumstances circumstances"
+"remarks remarks remarks remarks remarks remarks"
+"description description description description description description"
+"marks-wounds marks-wounds marks-wounds body body body"
+"cause cause time time recommendations recommendations"
+". footnote footnote footnote footnote ."
+"date date city city signature signature"; margin: 0 0 1rem 0; padding: 0.6rem; }
 .vb-autopsy-section { border: 1px solid #d0d6dd; min-width: 0; padding: 0.45rem; }
 .vb-autopsy-section h4 { font-size: 0.92rem; margin: 0 0 0.25rem 0; text-transform: uppercase; }
 .vb-autopsy-meta { margin: 0 0 0.25rem 0; }
@@ -702,6 +747,11 @@ body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin:
 .vb-autopsy-checklist { margin: 0 0 0.3rem 1.15rem; padding: 0; }
 .vb-autopsy-checklist li { margin: 0; }
 .vb-autopsy-table { margin: 0 0 0.35rem 0; width: 100%; }
+.vb-autopsy-inline h4 { display: inline; margin-right: 0.45rem; }
+.vb-autopsy-inline > p { display: inline; }
+.vb-autopsy-hr { border-bottom: 3px double #9ea8b3; }
+.vb-autopsy-section:not(.vb-autopsy-no-dots) p { background-image: radial-gradient(circle at 1px 0.95em, rgba(110, 120, 130, 0.25) 1px, transparent 0); background-size: 11px 1.55em; }
+@media (max-width: 900px) { .vb-autopsy { grid-template-areas: none; grid-template-columns: repeat(2, minmax(0, 1fr)); } .vb-autopsy-section { grid-area: auto !important; } }
 .vb-aside { border: 1px solid #c1c8cf; margin: 0 0 1rem 0; max-width: 16rem; padding: 0.6rem; }
 .vb-aside p { margin: 0; }
 .vb-aside-left { margin-right: auto; }
