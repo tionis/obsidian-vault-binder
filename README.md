@@ -51,6 +51,7 @@ The parser/renderer currently supports a growing subset of Fancy A Story callout
 
 Notes without supported renderable blocks are skipped by EPUB export commands.
 When an image reference cannot be resolved to a supported image file, a textual fallback is rendered instead.
+For supported linked-image masonry items, internal note links are converted to chapter links when the target note is included in the same export.
 
 ## Development
 

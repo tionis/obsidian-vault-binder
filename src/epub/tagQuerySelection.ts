@@ -1,6 +1,9 @@
 import type { CachedMetadata, TFile } from "obsidian";
 import type VaultBinderPlugin from "../main";
-import { parseSupportedFancyStoryNodes } from "../features/fancyAStory/supportedNodes";
+import {
+	parseSupportedFancyStoryNodes,
+	type SupportedNode,
+} from "../features/fancyAStory/supportedNodes";
 import { renderSupportedNodesAsXhtml } from "./xhtml/renderSupportedNodes";
 import type { EpubBookAsset, EpubBookChapter } from "./buildEpubBook";
 import { EpubImageAssetCollector } from "./imageAssets";
@@ -40,6 +43,7 @@ export async function buildRenderableChapters(
 	files: TFile[]
 ): Promise<{ chapters: EpubBookChapter[]; assets: EpubBookAsset[]; skipped: number }> {
 	const chapters: EpubBookChapter[] = [];
+	const parsedFiles: Array<{ file: TFile; nodes: SupportedNode[] }> = [];
 	const imageCollector = new EpubImageAssetCollector(plugin);
 	let skipped = 0;
 
@@ -51,11 +55,28 @@ export async function buildRenderableChapters(
 			continue;
 		}
 
+		parsedFiles.push({ file, nodes });
+	}
+
+	const chapterHrefByPath = new Map<string, string>();
+	for (let index = 0; index < parsedFiles.length; index += 1) {
+		const parsed = parsedFiles[index];
+		if (!parsed) {
+			continue;
+		}
+
+		chapterHrefByPath.set(parsed.file.path, `chapter-${index + 1}.xhtml`);
+	}
+
+	for (const parsed of parsedFiles) {
+		const { file, nodes } = parsed;
 		const imageHrefByRef = await imageCollector.resolveImageRefsForNodes(file, nodes);
 		chapters.push({
 			title: file.basename,
 			xhtml: renderSupportedNodesAsXhtml(nodes, file.basename, {
 				resolveImageRef: (imageRef) => imageHrefByRef.get(imageRef.trim()) ?? null,
+				resolveNoteLink: (linkTarget) =>
+					resolveNoteLinkForExport(plugin, file, linkTarget, chapterHrefByPath),
 			}),
 		});
 	}
@@ -106,4 +127,55 @@ function collectTags(cache: CachedMetadata | null): Set<string> {
 	}
 
 	return tags;
+}
+
+function resolveNoteLinkForExport(
+	plugin: VaultBinderPlugin,
+	sourceFile: TFile,
+	linkTarget: string,
+	chapterHrefByPath: Map<string, string>
+): string | null {
+	const trimmed = linkTarget.trim();
+	if (!trimmed) {
+		return null;
+	}
+
+	if (isExternalLinkTarget(trimmed)) {
+		return trimmed;
+	}
+
+	const linkpath = normalizeInternalLinkpath(trimmed);
+	if (!linkpath) {
+		return null;
+	}
+
+	const targetFile = plugin.app.metadataCache.getFirstLinkpathDest(linkpath, sourceFile.path);
+	if (!targetFile) {
+		return null;
+	}
+
+	return chapterHrefByPath.get(targetFile.path) ?? null;
+}
+
+function isExternalLinkTarget(value: string): boolean {
+	return /^(https?:\/\/|mailto:|tel:)/i.test(value);
+}
+
+function normalizeInternalLinkpath(linkTarget: string): string {
+	let candidate = linkTarget.trim();
+	if (candidate.startsWith("[[") && candidate.endsWith("]]")) {
+		candidate = candidate.slice(2, -2).trim();
+	}
+
+	const aliasIndex = candidate.indexOf("|");
+	if (aliasIndex >= 0) {
+		candidate = candidate.slice(0, aliasIndex).trim();
+	}
+
+	const subpathIndex = candidate.indexOf("#");
+	if (subpathIndex >= 0) {
+		candidate = candidate.slice(0, subpathIndex).trim();
+	}
+
+	return candidate.replace(/^\/+/, "");
 }

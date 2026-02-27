@@ -31,10 +31,12 @@ import type {
 
 export interface XhtmlRenderOptions {
 	resolveImageRef?: (imageRef: string) => string | null;
+	resolveNoteLink?: (linkTarget: string) => string | null;
 }
 
 interface RenderContext {
 	resolveImageRef?: (imageRef: string) => string | null;
+	resolveNoteLink?: (linkTarget: string) => string | null;
 }
 
 export function renderSupportedNodesAsXhtml(
@@ -44,6 +46,7 @@ export function renderSupportedNodesAsXhtml(
 ): string {
 	const context: RenderContext = {
 		resolveImageRef: options.resolveImageRef,
+		resolveNoteLink: options.resolveNoteLink,
 	};
 	const body = nodes.map((node) => renderNode(node, context)).join("\n");
 	return buildXhtmlDocument(title, body);
@@ -347,7 +350,7 @@ ${items}
 function renderMasonryNode(node: MasonryNode, context: RenderContext): string {
 	const items = node.items
 		.map((item) => {
-			const link = item.linkTarget ? `<p class="vb-masonry-link">Link: ${escapeHtml(item.linkTarget)}</p>` : "";
+			const link = renderLinkTarget(item.linkTarget, context);
 			const image = renderImageFromRef(item.imageRef, context, {
 				missingLabel: "Image reference not found",
 				unresolvedPrefix: "Image reference: ",
@@ -370,6 +373,19 @@ ${link}
 	return `<section class="${classes}" data-line="${node.line}">
 ${items}
 </section>`;
+}
+
+function renderLinkTarget(linkTarget: string | null, context: RenderContext): string {
+	if (!linkTarget) {
+		return "";
+	}
+
+	const resolvedHref = context.resolveNoteLink?.(linkTarget) ?? null;
+	if (resolvedHref) {
+		return `<p class="vb-masonry-link">Link: <a href="${escapeHtml(resolvedHref)}">${escapeHtml(linkTarget)}</a></p>`;
+	}
+
+	return `<p class="vb-masonry-link">Link: ${escapeHtml(linkTarget)}</p>`;
 }
 
 function renderNoteBackgroundNode(node: NoteBackgroundNode): string {
@@ -811,6 +827,7 @@ body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin:
 .vb-masonry-cols-9 { grid-template-columns: repeat(9, minmax(0, 1fr)); }
 .vb-masonry-item { border: 1px solid #ccd2d9; margin: 0; padding: 0.45rem; }
 .vb-masonry-link { color: #4f5963; font-size: 0.85rem; margin: 0.25rem 0 0 0; }
+.vb-masonry-link a { color: inherit; text-decoration: underline; }
 .vb-note-background, .vb-banner, .vb-footer-image, .vb-note-accent, .vb-density-mode, .vb-threaded-list { border: 1px solid #ccd2d8; margin: 0 0 1rem 0; padding: 0.55rem; }
 .vb-style-label { font-size: 0.85rem; font-weight: 700; margin: 0 0 0.2rem 0; }
 .vb-style-tags { margin: 0 0 0.35rem 0; }
