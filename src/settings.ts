@@ -4,11 +4,13 @@ import VaultBinderPlugin from "./main";
 export interface VaultBinderSettings {
 	enableFancyStoryAnalyzer: boolean;
 	enableXhtmlPreviewCommand: boolean;
+	enableEpubExportCommand: boolean;
 }
 
 export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	enableFancyStoryAnalyzer: true,
 	enableXhtmlPreviewCommand: true,
+	enableEpubExportCommand: true,
 };
 
 export class VaultBinderSettingTab extends PluginSettingTab {
@@ -47,6 +49,20 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.enableXhtmlPreviewCommand)
 					.onChange(async (value) => {
 						this.plugin.settings.enableXhtmlPreviewCommand = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Enable epub export command")
+			.setDesc(
+				"Adds a command that exports the active note into a single-chapter epub file."
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.enableEpubExportCommand)
+					.onChange(async (value) => {
+						this.plugin.settings.enableEpubExportCommand = value;
 						await this.plugin.saveSettings();
 					})
 			);

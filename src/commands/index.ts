@@ -1,5 +1,6 @@
 import type VaultBinderPlugin from "../main";
 import { analyzeFancyStoryFeatures } from "./analyzeFancyStoryFeatures";
+import { exportActiveNoteAsEpub } from "./exportActiveNoteAsEpub";
 import { previewSupportedXhtml } from "./previewSupportedXhtml";
 
 export function registerCommands(plugin: VaultBinderPlugin): void {
@@ -16,6 +17,14 @@ export function registerCommands(plugin: VaultBinderPlugin): void {
 			id: "preview-supported-xhtml",
 			name: "Preview supported blocks as xhtml",
 			callback: async () => previewSupportedXhtml(plugin),
+		});
+	}
+
+	if (plugin.settings.enableEpubExportCommand) {
+		plugin.addCommand({
+			id: "export-active-note-as-epub",
+			name: "Export active note as epub",
+			callback: async () => exportActiveNoteAsEpub(plugin),
 		});
 	}
 }
