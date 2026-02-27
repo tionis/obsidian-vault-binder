@@ -65,6 +65,8 @@ async function exportUsingProfile(
 		title,
 		chapters,
 		assets,
+		language: plugin.settings.defaultBookLanguage,
+		creator: plugin.settings.defaultBookCreator || undefined,
 	});
 
 	const outputPath = await getNextAvailableProfilePath(plugin, profile, version);

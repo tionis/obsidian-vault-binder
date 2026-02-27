@@ -5,6 +5,7 @@ export interface SingleChapterEpubInput {
 	chapterTitle: string;
 	chapterXhtml: string;
 	assets?: EpubBookAsset[];
+	creator?: string;
 	language?: string;
 	identifier?: string;
 	modified?: Date;
@@ -13,6 +14,7 @@ export interface SingleChapterEpubInput {
 export function buildSingleChapterEpub(input: SingleChapterEpubInput): Uint8Array {
 	return buildEpubBook({
 		title: input.title,
+		creator: input.creator,
 		language: input.language,
 		identifier: input.identifier,
 		modified: input.modified,

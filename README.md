@@ -11,6 +11,7 @@ Obsidian community plugin to compile wiki-style notes into EPUB ebooks.
 - Export a configured profile (name + tag query + match mode + output folder) as a multi-chapter EPUB.
 - Auto-increment export versions per note/query/profile (`v1`, `v2`, ...).
 - Embed referenced image assets directly in EPUB output for supported image-based nodes.
+- Apply configurable default EPUB metadata (language and creator) across exports.
 
 ## Selection query export
 

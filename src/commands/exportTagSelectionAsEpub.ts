@@ -40,6 +40,8 @@ export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promi
 		title: collectionTitle,
 		chapters,
 		assets,
+		language: plugin.settings.defaultBookLanguage,
+		creator: plugin.settings.defaultBookCreator || undefined,
 	});
 
 	const outputPath = await getNextAvailableCollectionPath(

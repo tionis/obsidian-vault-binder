@@ -16,6 +16,7 @@ export interface EpubBookInput {
 	title: string;
 	chapters: EpubBookChapter[];
 	assets?: EpubBookAsset[];
+	creator?: string;
 	language?: string;
 	identifier?: string;
 	modified?: Date;
@@ -42,6 +43,7 @@ export function buildEpubBook(input: EpubBookInput): Uint8Array {
 	const navXhtml = buildNavXhtml(input.title, chapterEntries);
 	const contentOpf = buildContentOpf({
 		title: input.title,
+		creator: input.creator ?? null,
 		language,
 		identifier,
 		modified,
@@ -92,6 +94,7 @@ function buildContainerXml(): string {
 
 function buildContentOpf(args: {
 	title: string;
+	creator: string | null;
 	language: string;
 	identifier: string;
 	modified: string;
@@ -114,6 +117,7 @@ function buildContentOpf(args: {
 	const spineItems = args.chapters
 		.map((chapter) => `<itemref idref="${escapeXml(chapter.id)}"/>`)
 		.join("\n\t\t");
+	const creatorTag = args.creator ? `\n\t\t<dc:creator>${escapeXml(args.creator)}</dc:creator>` : "";
 
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="${escapeXml(
@@ -122,6 +126,7 @@ function buildContentOpf(args: {
 	<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 		<dc:identifier id="pub-id">${escapeXml(args.identifier)}</dc:identifier>
 		<dc:title>${escapeXml(args.title)}</dc:title>
+		${creatorTag}
 		<dc:language>${escapeXml(args.language)}</dc:language>
 		<meta property="dcterms:modified">${escapeXml(args.modified)}</meta>
 	</metadata>

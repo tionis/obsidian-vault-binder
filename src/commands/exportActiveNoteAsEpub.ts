@@ -26,6 +26,8 @@ export async function exportActiveNoteAsEpub(plugin: VaultBinderPlugin): Promise
 		chapterTitle: activeFile.basename,
 		chapterXhtml: chapter.xhtml,
 		assets,
+		language: plugin.settings.defaultBookLanguage,
+		creator: plugin.settings.defaultBookCreator || undefined,
 	});
 
 	const outputPath = await getNextAvailableOutputPath(plugin, activeFile, version);

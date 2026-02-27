@@ -28,6 +28,8 @@ export interface VaultBinderSettings {
 	tagSelectionRequireAll: boolean;
 	tagSelectionSortMode: EpubChapterSortMode;
 	tagSelectionOutputFolder: string;
+	defaultBookLanguage: string;
+	defaultBookCreator: string;
 	exportProfiles: EpubExportProfile[];
 	defaultExportProfileId: string;
 	exportVersionByKey: Record<string, number>;
@@ -43,6 +45,8 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	tagSelectionRequireAll: false,
 	tagSelectionSortMode: "path-asc",
 	tagSelectionOutputFolder: "",
+	defaultBookLanguage: "en",
+	defaultBookCreator: "",
 	exportProfiles: [createDefaultExportProfile("#lorebook")],
 	defaultExportProfileId: "default-profile",
 	exportVersionByKey: {},
@@ -50,6 +54,8 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 
 export function ensureExportProfiles(settings: VaultBinderSettings): void {
 	settings.tagSelectionSortMode = normalizeChapterSortMode(settings.tagSelectionSortMode);
+	settings.defaultBookLanguage = normalizeLanguageCode(settings.defaultBookLanguage);
+	settings.defaultBookCreator = settings.defaultBookCreator.trim();
 
 	if (settings.exportProfiles.length > 0) {
 		for (const profile of settings.exportProfiles) {
@@ -101,6 +107,15 @@ function normalizeChapterSortMode(value: unknown): EpubChapterSortMode {
 	}
 
 	return "path-asc";
+}
+
+function normalizeLanguageCode(value: unknown): string {
+	const candidate = typeof value === "string" ? value.trim() : "";
+	if (/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(candidate)) {
+		return candidate.toLowerCase();
+	}
+
+	return "en";
 }
 
 export class VaultBinderSettingTab extends PluginSettingTab {
@@ -228,6 +243,33 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.tagSelectionOutputFolder)
 					.onChange(async (value) => {
 						this.plugin.settings.tagSelectionOutputFolder = value.trim();
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Default epub language")
+			.setDesc("Use a language code in epub metadata (for example: en, en-us, de).")
+			.addText((text) =>
+				text
+					.setPlaceholder("Language code")
+					.setValue(this.plugin.settings.defaultBookLanguage)
+					.onChange(async (value) => {
+						this.plugin.settings.defaultBookLanguage = normalizeLanguageCode(value);
+						await this.plugin.saveSettings();
+						this.display();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Default epub creator")
+			.setDesc("Optional author/creator metadata used for all exports.")
+			.addText((text) =>
+				text
+					.setPlaceholder("Vault owner")
+					.setValue(this.plugin.settings.defaultBookCreator)
+					.onChange(async (value) => {
+						this.plugin.settings.defaultBookCreator = value.trim();
 						await this.plugin.saveSettings();
 					})
 			);
