@@ -1,16 +1,20 @@
 import type {
+	AnnotatedImageNode,
 	AsideNode,
 	CaptionedImageNode,
+	ClueNode,
 	ConversationNode,
 	DataHeaderNode,
 	EmailNode,
 	FamilyTreeNode,
+	HeroImageNode,
 	InfoboxNode,
 	LetterNode,
 	MarkdownTable,
 	MovieScriptBlock,
 	MovieScriptNode,
 	PageBreakNode,
+	PolaroidNode,
 	PoemNode,
 	QuotationNode,
 	SupportedNode,
@@ -49,6 +53,22 @@ function renderNode(node: SupportedNode): string {
 
 	if (node.type === "pageBreak") {
 		return renderPageBreakNode(node);
+	}
+
+	if (node.type === "clue") {
+		return renderClueNode(node);
+	}
+
+	if (node.type === "heroImage") {
+		return renderHeroImageNode(node);
+	}
+
+	if (node.type === "polaroid") {
+		return renderPolaroidNode(node);
+	}
+
+	if (node.type === "annotatedImage") {
+		return renderAnnotatedImageNode(node);
 	}
 
 	if (node.type === "aside") {
@@ -161,6 +181,65 @@ ${citation}
 
 function renderPageBreakNode(node: PageBreakNode): string {
 	return `<hr class="vb-page-break vb-page-break-${escapeHtml(node.size)}" data-line="${node.line}" />`;
+}
+
+function renderClueNode(node: ClueNode): string {
+	const title = node.title ? `<h4>${escapeHtml(node.title)}</h4>` : "";
+	const body = renderParagraphs(node.body);
+	const texture = node.textureEffect ? ` vb-clue-${escapeHtml(node.textureEffect)}` : "";
+	return `<section class="vb-clue vb-${escapeHtml(node.tapeVariant)} vb-${escapeHtml(node.paperVariant)}${texture}" data-line="${node.line}">
+${title}
+${body}
+</section>`;
+}
+
+function renderHeroImageNode(node: HeroImageNode): string {
+	const title = node.title ? `<h3>${escapeHtml(node.title)}</h3>` : "";
+	const imageRef = node.imageRef
+		? `<p class="vb-image-ref">Image reference: ${escapeHtml(node.imageRef)}</p>`
+		: '<p class="vb-image-ref vb-image-missing">Image reference not found</p>';
+	const body = renderParagraphs(node.body);
+	const classes = [
+		"vb-hero-image",
+		node.blur ? "vb-hero-blur" : "",
+		node.grayscale ? "vb-hero-grayscale" : "",
+		node.wide ? "vb-hero-wide" : "",
+	]
+		.filter(Boolean)
+		.join(" ");
+
+	return `<figure class="${classes}" data-line="${node.line}">
+${title}
+${imageRef}
+${body}
+</figure>`;
+}
+
+function renderPolaroidNode(node: PolaroidNode): string {
+	const title = node.title ? `<h4>${escapeHtml(node.title)}</h4>` : "";
+	const imageRef = node.imageRef
+		? `<p class="vb-image-ref">Image reference: ${escapeHtml(node.imageRef)}</p>`
+		: '<p class="vb-image-ref vb-image-missing">Image reference not found</p>';
+	const body = renderParagraphs(node.body);
+	return `<figure class="vb-polaroid vb-polaroid-${escapeHtml(node.alignment)}" data-line="${node.line}">
+${imageRef}
+${title}
+${body}
+</figure>`;
+}
+
+function renderAnnotatedImageNode(node: AnnotatedImageNode): string {
+	const imageRef = node.imageRef
+		? `<p class="vb-image-ref">Image reference: ${escapeHtml(node.imageRef)}</p>`
+		: '<p class="vb-image-ref vb-image-missing">Image reference not found</p>';
+	const tooltip = node.tooltip ? `<figcaption class="vb-tooltip-text">${escapeHtml(node.tooltip)}</figcaption>` : "";
+	const body = renderParagraphs(node.body);
+
+	return `<figure class="vb-tooltip" data-line="${node.line}">
+${imageRef}
+${tooltip}
+${body}
+</figure>`;
 }
 
 function renderAsideNode(node: AsideNode): string {
@@ -380,6 +459,22 @@ body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin:
 .vb-page-break-thin { margin: 0.8rem 0; }
 .vb-page-break-large { margin: 1.8rem 0; }
 .vb-page-break-x-large { margin: 2.6rem 0; }
+.vb-clue { border: 1px solid #b8ab93; margin: 0 0 1rem 0; padding: 0.7rem; background: #f9f3e8; }
+.vb-clue h4 { margin: 0 0 0.4rem 0; }
+.vb-clue-ripped-a, .vb-clue-ripped-b, .vb-clue-ripped-c, .vb-clue-ripped-d { border-style: dashed; }
+.vb-clue-torn { border-style: dotted; }
+.vb-hero-image { border: 1px solid #c6cbd1; margin: 0 0 1rem 0; padding: 0.6rem; }
+.vb-hero-image h3 { margin: 0 0 0.35rem 0; }
+.vb-hero-blur { filter: blur(0.2px); }
+.vb-hero-grayscale { filter: grayscale(0.65); }
+.vb-hero-wide { max-width: 100%; }
+.vb-polaroid { border: 1px solid #cfd5db; margin: 0 0 1rem 0; max-width: 18rem; padding: 0.65rem 0.65rem 1.1rem 0.65rem; }
+.vb-polaroid h4 { margin: 0.45rem 0 0 0; text-align: center; }
+.vb-polaroid-default { margin-left: auto; margin-right: auto; }
+.vb-polaroid-left, .vb-polaroid-float-left { margin-right: auto; }
+.vb-polaroid-right, .vb-polaroid-float-right { margin-left: auto; }
+.vb-tooltip { border: 1px solid #ccd2d8; margin: 0 0 1rem 0; padding: 0.6rem; position: relative; }
+.vb-tooltip-text { background: #f7fbff; border: 1px solid #ccd2d8; font-size: 0.9rem; margin-top: 0.35rem; padding: 0.2rem 0.35rem; }
 .vb-aside { border: 1px solid #c1c8cf; margin: 0 0 1rem 0; max-width: 16rem; padding: 0.6rem; }
 .vb-aside p { margin: 0; }
 .vb-aside-left { margin-right: auto; }

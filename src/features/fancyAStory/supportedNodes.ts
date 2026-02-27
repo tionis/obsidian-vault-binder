@@ -64,6 +64,45 @@ export interface PageBreakNode {
 	size: "default" | "thin" | "large" | "x-large";
 }
 
+export interface ClueNode {
+	type: "clue";
+	line: number;
+	title: string | null;
+	body: string;
+	tapeVariant: string;
+	paperVariant: string;
+	textureEffect: string | null;
+}
+
+export interface HeroImageNode {
+	type: "heroImage";
+	line: number;
+	calloutType: string;
+	title: string | null;
+	imageRef: string | null;
+	body: string;
+	blur: boolean;
+	grayscale: boolean;
+	wide: boolean;
+}
+
+export interface PolaroidNode {
+	type: "polaroid";
+	line: number;
+	title: string | null;
+	imageRef: string | null;
+	body: string;
+	alignment: "default" | "left" | "right" | "float-left" | "float-right";
+}
+
+export interface AnnotatedImageNode {
+	type: "annotatedImage";
+	line: number;
+	tooltip: string | null;
+	imageRef: string | null;
+	body: string;
+}
+
 export interface AsideNode {
 	type: "aside";
 	line: number;
@@ -183,6 +222,10 @@ export type SupportedNode =
 	| LetterNode
 	| PoemNode
 	| PageBreakNode
+	| ClueNode
+	| HeroImageNode
+	| PolaroidNode
+	| AnnotatedImageNode
 	| AsideNode
 	| MovieScriptNode
 	| DataHeaderNode
@@ -205,9 +248,25 @@ const SUPPORTED_CALLOUT_TYPES = new Set([
 	"fas-infobox",
 	"infobox",
 	"family-tree",
+	"clue",
+	"full-width-image",
+	"full-w-img",
+	"fwi",
+	"full-width-panoramic-image-:jack_o_lantern:",
+	"fwpi-jol",
+	"polaroid",
+	"tooltip",
 	"letter",
 	"poem",
 	"page-break",
+]);
+
+const HERO_IMAGE_CALLOUT_TYPES = new Set([
+	"full-width-image",
+	"full-w-img",
+	"fwi",
+	"full-width-panoramic-image-:jack_o_lantern:",
+	"fwpi-jol",
 ]);
 
 const IMAGE_EMBED_REGEX = /!\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/;
@@ -279,6 +338,26 @@ export function parseSupportedFancyStoryNodes(markdown: string): SupportedNode[]
 
 		if (block.calloutType === "family-tree") {
 			nodes.push(parseFamilyTreeCalloutNode(block));
+			continue;
+		}
+
+		if (block.calloutType === "clue") {
+			nodes.push(parseClueNode(block));
+			continue;
+		}
+
+		if (HERO_IMAGE_CALLOUT_TYPES.has(block.calloutType)) {
+			nodes.push(parseHeroImageNode(block));
+			continue;
+		}
+
+		if (block.calloutType === "polaroid") {
+			nodes.push(parsePolaroidNode(block));
+			continue;
+		}
+
+		if (block.calloutType === "tooltip") {
+			nodes.push(parseAnnotatedImageNode(block));
 			continue;
 		}
 
@@ -516,6 +595,84 @@ function parsePageBreakNode(block: ParsedCalloutBlock): PageBreakNode {
 		type: "pageBreak",
 		line: block.startLine,
 		size,
+	};
+}
+
+function parseClueNode(block: ParsedCalloutBlock): ClueNode {
+	const tapeVariant = block.metadata.find((value) => value.startsWith("tape-")) ?? "tape-a";
+	const paperVariant = block.metadata.find((value) => value.startsWith("paper-")) ?? "paper-a";
+	let textureEffect =
+		block.metadata.find((value) => value === "torn" || value === "ripped" || value.startsWith("ripped-")) ??
+		null;
+
+	if (textureEffect === "ripped") {
+		textureEffect = "ripped-a";
+	}
+
+	return {
+		type: "clue",
+		line: block.startLine,
+		title: normalizeTitleText(block.title),
+		body: buildNormalizedBody(block.bodyLines),
+		tapeVariant,
+		paperVariant,
+		textureEffect,
+	};
+}
+
+function parseHeroImageNode(block: ParsedCalloutBlock): HeroImageNode {
+	const image = findFirstImageEmbedWithIndex(block.bodyLines);
+	const usedLines = new Set<number>();
+
+	if (image) {
+		usedLines.add(image.index);
+	}
+
+	return {
+		type: "heroImage",
+		line: block.startLine,
+		calloutType: block.calloutType,
+		title: block.metadata.includes("no-title") ? null : normalizeTitleText(block.title),
+		imageRef: image?.embed.ref ?? null,
+		body: buildNormalizedBody(collectUnmarkedLines(block.bodyLines, usedLines).lines),
+		blur: block.metadata.includes("blur"),
+		grayscale: block.metadata.includes("grayscale"),
+		wide: block.metadata.includes("wide"),
+	};
+}
+
+function parsePolaroidNode(block: ParsedCalloutBlock): PolaroidNode {
+	const image = findFirstImageEmbedWithIndex(block.bodyLines);
+	const usedLines = new Set<number>();
+
+	if (image) {
+		usedLines.add(image.index);
+	}
+
+	return {
+		type: "polaroid",
+		line: block.startLine,
+		title: normalizeTitleText(block.title),
+		imageRef: image?.embed.ref ?? null,
+		body: buildNormalizedBody(collectUnmarkedLines(block.bodyLines, usedLines).lines),
+		alignment: resolvePolaroidAlignment(block.metadata),
+	};
+}
+
+function parseAnnotatedImageNode(block: ParsedCalloutBlock): AnnotatedImageNode {
+	const image = findFirstImageEmbedWithIndex(block.bodyLines);
+	const usedLines = new Set<number>();
+
+	if (image) {
+		usedLines.add(image.index);
+	}
+
+	return {
+		type: "annotatedImage",
+		line: block.startLine,
+		tooltip: normalizeTitleText(block.title),
+		imageRef: image?.embed.ref ?? null,
+		body: buildNormalizedBody(collectUnmarkedLines(block.bodyLines, usedLines).lines),
 	};
 }
 
@@ -1147,6 +1304,24 @@ function findFirstImageEmbed(lines: string[]): { ref: string; altTokens: string[
 	return null;
 }
 
+function findFirstImageEmbedWithIndex(
+	lines: string[]
+): { embed: { ref: string; altTokens: string[] }; index: number } | null {
+	for (let index = 0; index < lines.length; index += 1) {
+		const line = lines[index];
+		if (line === undefined) {
+			continue;
+		}
+
+		const embed = parseImageEmbed(line);
+		if (embed) {
+			return { embed, index };
+		}
+	}
+
+	return null;
+}
+
 function extractHeaderTitleParts(rawTitle: string | null): string[] {
 	if (!rawTitle) {
 		return [];
@@ -1211,6 +1386,22 @@ function resolveInfoboxAlignment(metadata: string[]): InfoboxNode["alignment"] {
 		return "center";
 	}
 	return "right";
+}
+
+function resolvePolaroidAlignment(metadata: string[]): PolaroidNode["alignment"] {
+	if (metadata.includes("left")) {
+		return "left";
+	}
+	if (metadata.includes("right")) {
+		return "right";
+	}
+	if (metadata.includes("float-left")) {
+		return "float-left";
+	}
+	if (metadata.includes("float-right")) {
+		return "float-right";
+	}
+	return "default";
 }
 
 function parseFamilyTreeRoots(
