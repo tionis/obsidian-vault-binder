@@ -182,6 +182,22 @@ export interface ThreadedListNode {
 	line: number;
 }
 
+export interface AutopsySection {
+	id: string;
+	line: number;
+	metadata: string[];
+	title: string | null;
+	body: string;
+	checklist: string[];
+	tables: MarkdownTable[];
+}
+
+export interface AutopsyNode {
+	type: "autopsy";
+	line: number;
+	sections: AutopsySection[];
+}
+
 export interface AsideNode {
 	type: "aside";
 	line: number;
@@ -313,6 +329,7 @@ export type SupportedNode =
 	| NoteAccentNode
 	| DensityModeNode
 	| ThreadedListNode
+	| AutopsyNode
 	| AsideNode
 	| MovieScriptNode
 	| DataHeaderNode
@@ -345,6 +362,7 @@ const SUPPORTED_CALLOUT_TYPES = new Set([
 	"tooltip",
 	"grid",
 	"masonry",
+	"autopsy",
 	"letter",
 	"poem",
 	"page-break",
@@ -365,6 +383,7 @@ const NESTED_CALLOUT_REGEX = /^\s*>\s*\[!([^\]|]+)(?:\|([^\]]+))?\](?:[+-])?(?:\
 const SPEAKER_LINE_REGEX = /^\s*\*\*(.+?)\*\*\s*$/;
 const UNORDERED_LIST_ITEM_REGEX = /^(\s*)[-*+]\s+(.+?)\s*$/;
 const MARKDOWN_HEADING_REGEX = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/;
+const TASK_LIST_ITEM_REGEX = /^\s*-\s+\[(?: |x|X)\]\s+(.+?)\s*$/;
 const SPAN_WED_REGEX = /<span\s+class=(["'])wed\1[^>]*>\s*<\/span>/gi;
 const TAG_WED_REGEX = /(^|\s)#wed\b/gi;
 const NBSP_REGEX = /&nbsp;|\u00a0/gi;
@@ -458,6 +477,11 @@ export function parseSupportedFancyStoryNodes(markdown: string): SupportedNode[]
 
 		if (block.calloutType === "masonry") {
 			nodes.push(parseMasonryNode(block));
+			continue;
+		}
+
+		if (block.calloutType === "autopsy") {
+			nodes.push(parseAutopsyNode(block));
 			continue;
 		}
 
@@ -861,6 +885,28 @@ function parseMasonryNode(block: ParsedCalloutBlock): MasonryNode {
 		horizontal: block.metadata.includes("horizontal"),
 		columnCount: parseColumnMetadata(block.metadata, null, 2, 9),
 		items,
+	};
+}
+
+function parseAutopsyNode(block: ParsedCalloutBlock): AutopsyNode {
+	const nestedBlocks = parseTopLevelCalloutBlocks(block.bodyLines.join("\n")).sort(
+		(left, right) => left.startLine - right.startLine
+	);
+
+	const sections: AutopsySection[] = nestedBlocks.map((nested) => ({
+		id: nested.calloutType,
+		line: block.startLine + nested.startLine - 1,
+		metadata: [...nested.metadata],
+		title: normalizeTitleText(nested.title),
+		body: buildNormalizedBody(nested.bodyLines),
+		checklist: parseTaskListItems(nested.bodyLines),
+		tables: parseAllMarkdownTables(nested.bodyLines),
+	}));
+
+	return {
+		type: "autopsy",
+		line: block.startLine,
+		sections,
 	};
 }
 
@@ -1644,6 +1690,32 @@ function parseFirstMarkdownTable(
 	}
 
 	return { table: null, usedLineIndexes: new Set() };
+}
+
+function parseAllMarkdownTables(lines: string[]): MarkdownTable[] {
+	const tables: MarkdownTable[] = [];
+	let cursor = 0;
+
+	while (cursor < lines.length) {
+		const remainder = lines.slice(cursor);
+		const parsed = parseFirstMarkdownTable(remainder);
+		if (!parsed.table || parsed.usedLineIndexes.size === 0) {
+			cursor += 1;
+			continue;
+		}
+
+		tables.push(parsed.table);
+		const consumed = Math.max(...parsed.usedLineIndexes) + 1;
+		cursor += consumed;
+	}
+
+	return tables;
+}
+
+function parseTaskListItems(lines: string[]): string[] {
+	return lines
+		.map((line) => line.match(TASK_LIST_ITEM_REGEX)?.[1]?.trim() ?? "")
+		.filter((value) => value.length > 0);
 }
 
 function parseMarkdownTableRow(line: string): string[] | null {

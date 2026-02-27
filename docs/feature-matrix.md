@@ -60,7 +60,8 @@ This document maps Fancy A Story authoring patterns to Vault Binder canonical fe
 
 - Batch A parsing and XHTML preview rendering are now implemented in `supportedNodes.ts` and `renderSupportedNodes.ts`.
 - Batch B has started with parsing and XHTML preview for `clue`, `full-width-image` aliases, `polaroid`, `tooltip`, `grid`, `masonry`, and cssclass-driven style features (`background-img`, `banner*`, `footer-img*`, `note-accent-*`, `compact`, `bullet-threading`).
-- Remaining Batch B and all Batch C items are pending.
+- Batch C has started with initial `autopsy` parsing and sectionized XHTML fallback rendering.
+- Remaining work is deeper custom-sheet layout fidelity and future template extensibility.
 
 ## Source references
 

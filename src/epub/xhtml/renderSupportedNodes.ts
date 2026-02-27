@@ -1,6 +1,7 @@
 import type {
 	AnnotatedImageNode,
 	AsideNode,
+	AutopsyNode,
 	BannerNode,
 	CaptionedImageNode,
 	ClueNode,
@@ -108,6 +109,10 @@ function renderNode(node: SupportedNode): string {
 
 	if (node.type === "threadedList") {
 		return renderThreadedListNode(node);
+	}
+
+	if (node.type === "autopsy") {
+		return renderAutopsyNode(node);
 	}
 
 	if (node.type === "aside") {
@@ -386,6 +391,39 @@ function renderThreadedListNode(node: ThreadedListNode): string {
 </section>`;
 }
 
+function renderAutopsyNode(node: AutopsyNode): string {
+	const sections = node.sections
+		.map((section) => {
+			const title = section.title ?? section.id;
+			const metadata =
+				section.metadata.length > 0
+					? `<p class="vb-autopsy-meta">${section.metadata.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</p>`
+					: "";
+			const checklist =
+				section.checklist.length > 0
+					? `<ul class="vb-autopsy-checklist">
+${section.checklist.map((item) => `<li>${escapeHtml(item)}</li>`).join("\n")}
+</ul>`
+					: "";
+			const tables = section.tables
+				.map((table, index) => renderMarkdownTable(table, `vb-autopsy-table vb-autopsy-table-${index + 1}`))
+				.join("\n");
+			const body = renderParagraphs(section.body);
+			return `<section class="vb-autopsy-section vb-autopsy-${escapeHtml(section.id)}" data-line="${section.line}">
+<h4>${escapeHtml(title)}</h4>
+${metadata}
+${checklist}
+${tables}
+${body}
+</section>`;
+		})
+		.join("\n");
+
+	return `<section class="vb-autopsy" data-line="${node.line}">
+${sections}
+</section>`;
+}
+
 function renderAsideNode(node: AsideNode): string {
 	const content = escapeHtml(node.content).replace(/\r?\n/g, "<br/>");
 	return `<aside class="vb-aside vb-aside-${escapeHtml(node.variant)}" data-line="${node.line}">
@@ -656,6 +694,14 @@ body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin:
 .vb-note-accent.note-accent-4 { border-left-color: #07a47b; }
 .vb-note-accent.note-accent-5 { border-left-color: #0d76a3; }
 .vb-note-accent.note-accent-6 { border-left-color: #1f5e6e; }
+.vb-autopsy { border: 1px solid #c2c9d1; display: grid; gap: 0.55rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 1rem 0; padding: 0.6rem; }
+.vb-autopsy-section { border: 1px solid #d0d6dd; min-width: 0; padding: 0.45rem; }
+.vb-autopsy-section h4 { font-size: 0.92rem; margin: 0 0 0.25rem 0; text-transform: uppercase; }
+.vb-autopsy-meta { margin: 0 0 0.25rem 0; }
+.vb-autopsy-meta span { border: 1px solid #cfd5dc; border-radius: 999px; display: inline-block; font-size: 0.75rem; margin: 0 0.2rem 0.2rem 0; padding: 0.06rem 0.35rem; }
+.vb-autopsy-checklist { margin: 0 0 0.3rem 1.15rem; padding: 0; }
+.vb-autopsy-checklist li { margin: 0; }
+.vb-autopsy-table { margin: 0 0 0.35rem 0; width: 100%; }
 .vb-aside { border: 1px solid #c1c8cf; margin: 0 0 1rem 0; max-width: 16rem; padding: 0.6rem; }
 .vb-aside p { margin: 0; }
 .vb-aside-left { margin-right: auto; }
