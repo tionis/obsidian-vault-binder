@@ -1,12 +1,14 @@
 import type {
 	AnnotatedImageNode,
 	AsideNode,
+	BannerNode,
 	CaptionedImageNode,
 	ClueNode,
 	ConversationNode,
 	DataHeaderNode,
 	EmailNode,
 	FamilyTreeNode,
+	FooterImageNode,
 	GridNode,
 	HeroImageNode,
 	InfoboxNode,
@@ -15,11 +17,14 @@ import type {
 	MasonryNode,
 	MovieScriptBlock,
 	MovieScriptNode,
+	NoteAccentNode,
+	NoteBackgroundNode,
 	PageBreakNode,
 	PolaroidNode,
 	PoemNode,
 	QuotationNode,
 	SupportedNode,
+	ThreadedListNode,
 	TimelineNode,
 } from "../../features/fancyAStory/supportedNodes";
 
@@ -79,6 +84,30 @@ function renderNode(node: SupportedNode): string {
 
 	if (node.type === "masonry") {
 		return renderMasonryNode(node);
+	}
+
+	if (node.type === "noteBackground") {
+		return renderNoteBackgroundNode(node);
+	}
+
+	if (node.type === "banner") {
+		return renderBannerNode(node);
+	}
+
+	if (node.type === "footerImage") {
+		return renderFooterImageNode(node);
+	}
+
+	if (node.type === "noteAccent") {
+		return renderNoteAccentNode(node);
+	}
+
+	if (node.type === "densityMode") {
+		return renderDensityModeNode();
+	}
+
+	if (node.type === "threadedList") {
+		return renderThreadedListNode(node);
 	}
 
 	if (node.type === "aside") {
@@ -302,6 +331,58 @@ ${link}
 
 	return `<section class="${classes}" data-line="${node.line}">
 ${items}
+</section>`;
+}
+
+function renderNoteBackgroundNode(node: NoteBackgroundNode): string {
+	return `<section class="vb-note-background" data-line="${node.line}">
+<p>Note background class: ${escapeHtml(node.className)}</p>
+</section>`;
+}
+
+function renderBannerNode(node: BannerNode): string {
+	const imageRef = node.imageRef
+		? `<p class="vb-image-ref">Banner image reference: ${escapeHtml(node.imageRef)}</p>`
+		: '<p class="vb-image-ref vb-image-missing">Banner image reference not found</p>';
+	const variants = node.variants.map((variant) => `<span>${escapeHtml(variant)}</span>`).join("");
+
+	return `<section class="vb-banner" data-line="${node.line}">
+<p class="vb-style-label">Banner classes:</p>
+<p class="vb-style-tags">${variants}</p>
+${imageRef}
+</section>`;
+}
+
+function renderFooterImageNode(node: FooterImageNode): string {
+	const imageRef = node.imageRef
+		? `<p class="vb-image-ref">Footer image reference: ${escapeHtml(node.imageRef)}</p>`
+		: '<p class="vb-image-ref vb-image-missing">Footer image reference not found</p>';
+	const variants = node.variants.map((variant) => `<span>${escapeHtml(variant)}</span>`).join("");
+	const backgroundMode = node.backgroundMode ? "<p>Rendered as background mode.</p>" : "";
+
+	return `<section class="vb-footer-image" data-line="${node.line}">
+<p class="vb-style-label">Footer classes:</p>
+<p class="vb-style-tags">${variants}</p>
+${imageRef}
+${backgroundMode}
+</section>`;
+}
+
+function renderNoteAccentNode(node: NoteAccentNode): string {
+	return `<section class="vb-note-accent ${escapeHtml(node.variant)}" data-line="${node.line}">
+<p>Note accent class: ${escapeHtml(node.variant)}</p>
+</section>`;
+}
+
+function renderDensityModeNode(): string {
+	return `<section class="vb-density-mode" data-line="1">
+<p>Compact density mode enabled.</p>
+</section>`;
+}
+
+function renderThreadedListNode(node: ThreadedListNode): string {
+	return `<section class="vb-threaded-list" data-line="${node.line}">
+<p>Bullet threading style enabled.</p>
 </section>`;
 }
 
@@ -564,6 +645,17 @@ body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin:
 .vb-masonry-cols-9 { grid-template-columns: repeat(9, minmax(0, 1fr)); }
 .vb-masonry-item { border: 1px solid #ccd2d9; margin: 0; padding: 0.45rem; }
 .vb-masonry-link { color: #4f5963; font-size: 0.85rem; margin: 0.25rem 0 0 0; }
+.vb-note-background, .vb-banner, .vb-footer-image, .vb-note-accent, .vb-density-mode, .vb-threaded-list { border: 1px solid #ccd2d8; margin: 0 0 1rem 0; padding: 0.55rem; }
+.vb-style-label { font-size: 0.85rem; font-weight: 700; margin: 0 0 0.2rem 0; }
+.vb-style-tags { margin: 0 0 0.35rem 0; }
+.vb-style-tags span { background: #eef2f6; border: 1px solid #ccd2d8; border-radius: 999px; display: inline-block; font-size: 0.8rem; margin: 0 0.25rem 0.25rem 0; padding: 0.1rem 0.45rem; }
+.vb-note-accent.note-accent-1, .vb-note-accent.note-accent-2, .vb-note-accent.note-accent-3, .vb-note-accent.note-accent-4, .vb-note-accent.note-accent-5, .vb-note-accent.note-accent-6 { border-left-width: 6px; }
+.vb-note-accent.note-accent-1 { border-left-color: #ce3f61; }
+.vb-note-accent.note-accent-2 { border-left-color: #d57a5e; }
+.vb-note-accent.note-accent-3 { border-left-color: #dca119; }
+.vb-note-accent.note-accent-4 { border-left-color: #07a47b; }
+.vb-note-accent.note-accent-5 { border-left-color: #0d76a3; }
+.vb-note-accent.note-accent-6 { border-left-color: #1f5e6e; }
 .vb-aside { border: 1px solid #c1c8cf; margin: 0 0 1rem 0; max-width: 16rem; padding: 0.6rem; }
 .vb-aside p { margin: 0; }
 .vb-aside-left { margin-right: auto; }

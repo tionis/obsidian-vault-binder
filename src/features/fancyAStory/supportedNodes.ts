@@ -145,6 +145,43 @@ export interface MasonryNode {
 	items: MasonryItem[];
 }
 
+export interface NoteBackgroundNode {
+	type: "noteBackground";
+	line: number;
+	className: "background-img" | "bg-img";
+}
+
+export interface BannerNode {
+	type: "banner";
+	line: number;
+	variants: string[];
+	imageRef: string | null;
+}
+
+export interface FooterImageNode {
+	type: "footerImage";
+	line: number;
+	variants: string[];
+	imageRef: string | null;
+	backgroundMode: boolean;
+}
+
+export interface NoteAccentNode {
+	type: "noteAccent";
+	line: number;
+	variant: string;
+}
+
+export interface DensityModeNode {
+	type: "densityMode";
+	line: number;
+}
+
+export interface ThreadedListNode {
+	type: "threadedList";
+	line: number;
+}
+
 export interface AsideNode {
 	type: "aside";
 	line: number;
@@ -270,6 +307,12 @@ export type SupportedNode =
 	| AnnotatedImageNode
 	| GridNode
 	| MasonryNode
+	| NoteBackgroundNode
+	| BannerNode
+	| FooterImageNode
+	| NoteAccentNode
+	| DensityModeNode
+	| ThreadedListNode
 	| AsideNode
 	| MovieScriptNode
 	| DataHeaderNode
@@ -452,6 +495,11 @@ export function parseSupportedFancyStoryNodes(markdown: string): SupportedNode[]
 		if (movieScriptNode) {
 			nodes.push(movieScriptNode);
 		}
+	}
+
+	const cssClassFeatureNodes = parseCssClassFeatureNodes(cssClasses, body);
+	if (cssClassFeatureNodes.length > 0) {
+		nodes.push(...cssClassFeatureNodes);
 	}
 
 	return nodes;
@@ -1220,6 +1268,78 @@ function parseMovieScriptDialogue(block: ParsedCalloutBlock): MovieScriptDialogu
 	};
 }
 
+function parseCssClassFeatureNodes(cssClasses: string[], body: string): SupportedNode[] {
+	if (cssClasses.length === 0) {
+		return [];
+	}
+
+	const normalizedClasses = cssClasses.map((cssClass) => cssClass.toLowerCase());
+	const nodes: SupportedNode[] = [];
+
+	const backgroundClass = normalizedClasses.find((cssClass) => cssClass === "background-img" || cssClass === "bg-img");
+	if (backgroundClass === "background-img" || backgroundClass === "bg-img") {
+		nodes.push({
+			type: "noteBackground",
+			line: 1,
+			className: backgroundClass,
+		});
+	}
+
+	const bannerClasses = normalizedClasses.filter(
+		(cssClass) => cssClass === "banner" || cssClass.startsWith("banner-")
+	);
+	if (bannerClasses.length > 0) {
+		nodes.push({
+			type: "banner",
+			line: 1,
+			variants: [...new Set(bannerClasses)],
+			imageRef: findFirstImageRefInBody(body),
+		});
+	}
+
+	const footerClasses = normalizedClasses.filter(
+		(cssClass) =>
+			cssClass === "footer-img" ||
+			cssClass.startsWith("footer-img-") ||
+			cssClass === "footer-background" ||
+			cssClass === "footer-bg"
+	);
+	if (footerClasses.length > 0) {
+		nodes.push({
+			type: "footerImage",
+			line: 1,
+			variants: [...new Set(footerClasses)],
+			imageRef: findLastImageRefInBody(body),
+			backgroundMode: footerClasses.includes("footer-background") || footerClasses.includes("footer-bg"),
+		});
+	}
+
+	const noteAccentClass = normalizedClasses.find((cssClass) => /^note-accent-[1-6]$/.test(cssClass));
+	if (noteAccentClass) {
+		nodes.push({
+			type: "noteAccent",
+			line: 1,
+			variant: noteAccentClass,
+		});
+	}
+
+	if (normalizedClasses.includes("compact")) {
+		nodes.push({
+			type: "densityMode",
+			line: 1,
+		});
+	}
+
+	if (normalizedClasses.includes("bullet-threading")) {
+		nodes.push({
+			type: "threadedList",
+			line: 1,
+		});
+	}
+
+	return nodes;
+}
+
 function parseColumnMetadata(
 	metadata: string[],
 	fallback: number,
@@ -1336,6 +1456,32 @@ function normalizeLinkTarget(value: string): string {
 		return trimmed.slice(1, -1).trim();
 	}
 	return trimmed;
+}
+
+function findFirstImageRefInBody(body: string): string | null {
+	const lines = body.split(/\r?\n/);
+	for (const line of lines) {
+		const image = parseMasonryImageItem(line);
+		if (image) {
+			return image.imageRef;
+		}
+	}
+	return null;
+}
+
+function findLastImageRefInBody(body: string): string | null {
+	const lines = body.split(/\r?\n/);
+	for (let index = lines.length - 1; index >= 0; index -= 1) {
+		const line = lines[index];
+		if (line === undefined) {
+			continue;
+		}
+		const image = parseMasonryImageItem(line);
+		if (image) {
+			return image.imageRef;
+		}
+	}
+	return null;
 }
 
 function parseNestedBlocks(block: ParsedCalloutBlock): ParsedCalloutBlock[] {
