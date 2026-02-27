@@ -7,6 +7,7 @@ export interface VaultBinderSettings {
 	enableEpubExportCommand: boolean;
 	enableTagSelectionEpubExportCommand: boolean;
 	tagSelectionQuery: string;
+	tagSelectionRequireAll: boolean;
 	exportVersionByKey: Record<string, number>;
 }
 
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	enableEpubExportCommand: true,
 	enableTagSelectionEpubExportCommand: true,
 	tagSelectionQuery: "#lorebook",
+	tagSelectionRequireAll: false,
 	exportVersionByKey: {},
 };
 
@@ -98,6 +100,20 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.tagSelectionQuery)
 					.onChange(async (value) => {
 						this.plugin.settings.tagSelectionQuery = value.trim();
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Require all tags for selection")
+			.setDesc(
+				"When enabled, collection export only includes notes that contain every tag in the query."
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.tagSelectionRequireAll)
+					.onChange(async (value) => {
+						this.plugin.settings.tagSelectionRequireAll = value;
 						await this.plugin.saveSettings();
 					})
 			);

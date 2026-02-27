@@ -7,13 +7,16 @@ import { commitExportVersion, getPendingExportVersion } from "../epub/exportVers
 
 export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promise<void> {
 	const queryTags = parseTagQuery(plugin.settings.tagSelectionQuery);
+	const requireAllTags = plugin.settings.tagSelectionRequireAll;
 	if (queryTags.length === 0) {
 		new Notice("Set at least one tag in the tag selection query setting.");
 		return;
 	}
 
 	const files = plugin.app.vault.getMarkdownFiles();
-	const matchingFiles = files.filter((file) => noteMatchesTagQuery(plugin, file, queryTags));
+	const matchingFiles = files.filter((file) =>
+		noteMatchesTagQuery(plugin, file, queryTags, requireAllTags)
+	);
 	if (matchingFiles.length === 0) {
 		new Notice("No notes matched the configured tag selection query.");
 		return;
@@ -81,14 +84,21 @@ function normalizeTag(value: string): string {
 	return trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
 }
 
-function noteMatchesTagQuery(plugin: VaultBinderPlugin, file: TFile, queryTags: string[]): boolean {
+function noteMatchesTagQuery(
+	plugin: VaultBinderPlugin,
+	file: TFile,
+	queryTags: string[],
+	requireAllTags: boolean
+): boolean {
 	const cache = plugin.app.metadataCache.getFileCache(file);
 	if (!cache) {
 		return false;
 	}
 
 	const noteTags = collectTags(cache);
-	return queryTags.some((queryTag) => noteTags.has(queryTag));
+	return requireAllTags
+		? queryTags.every((queryTag) => noteTags.has(queryTag))
+		: queryTags.some((queryTag) => noteTags.has(queryTag));
 }
 
 function collectTags(cache: CachedMetadata | null): Set<string> {
