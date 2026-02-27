@@ -24,6 +24,8 @@ Collection export is configured in plugin settings:
   - On: notes must contain every query tag.
 - `Tag selection chapter sort`:
   - Path/title/modified-time ordering for generated chapters.
+- `Tag selection output folder`:
+  - Optional vault-relative folder where exported files are written.
 
 ## Profile export
 

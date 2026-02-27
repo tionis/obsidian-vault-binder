@@ -27,6 +27,7 @@ export interface VaultBinderSettings {
 	tagSelectionQuery: string;
 	tagSelectionRequireAll: boolean;
 	tagSelectionSortMode: EpubChapterSortMode;
+	tagSelectionOutputFolder: string;
 	exportProfiles: EpubExportProfile[];
 	defaultExportProfileId: string;
 	exportVersionByKey: Record<string, number>;
@@ -41,6 +42,7 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	tagSelectionQuery: "#lorebook",
 	tagSelectionRequireAll: false,
 	tagSelectionSortMode: "path-asc",
+	tagSelectionOutputFolder: "",
 	exportProfiles: [createDefaultExportProfile("#lorebook")],
 	defaultExportProfileId: "default-profile",
 	exportVersionByKey: {},
@@ -213,6 +215,19 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.tagSelectionSortMode)
 					.onChange(async (value) => {
 						this.plugin.settings.tagSelectionSortMode = normalizeChapterSortMode(value);
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Tag selection output folder")
+			.setDesc("Optional vault-relative folder for tag selection export output.")
+			.addText((text) =>
+				text
+					.setPlaceholder("Exports folder")
+					.setValue(this.plugin.settings.tagSelectionOutputFolder)
+					.onChange(async (value) => {
+						this.plugin.settings.tagSelectionOutputFolder = value.trim();
 						await this.plugin.saveSettings();
 					})
 			);
