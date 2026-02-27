@@ -1,9 +1,8 @@
 import { Notice, TFile, normalizePath } from "obsidian";
 import type VaultBinderPlugin from "../main";
-import { parseSupportedFancyStoryNodes } from "../features/fancyAStory/supportedNodes";
-import { renderSupportedNodesAsXhtml } from "../epub/xhtml/renderSupportedNodes";
 import { buildSingleChapterEpub } from "../epub/buildSingleChapterEpub";
 import { commitExportVersion, getPendingExportVersion } from "../epub/exportVersioning";
+import { buildRenderableChapters } from "../epub/tagQuerySelection";
 
 export async function exportActiveNoteAsEpub(plugin: VaultBinderPlugin): Promise<void> {
 	const activeFile = plugin.app.workspace.getActiveFile();
@@ -12,21 +11,21 @@ export async function exportActiveNoteAsEpub(plugin: VaultBinderPlugin): Promise
 		return;
 	}
 
-	const markdown = await plugin.app.vault.cachedRead(activeFile);
-	const nodes = parseSupportedFancyStoryNodes(markdown);
-	if (nodes.length === 0) {
+	const { chapters, assets } = await buildRenderableChapters(plugin, [activeFile]);
+	const chapter = chapters[0];
+	if (!chapter) {
 		new Notice("No supported blocks found for epub export.");
 		return;
 	}
 
-	const chapterXhtml = renderSupportedNodesAsXhtml(nodes, activeFile.basename);
 	const versionKey = `note:${activeFile.path}`;
 	const version = getPendingExportVersion(plugin, versionKey);
 	const versionLabel = `v${version}`;
 	const epubBytes = buildSingleChapterEpub({
 		title: `${activeFile.basename} ${versionLabel}`,
 		chapterTitle: activeFile.basename,
-		chapterXhtml,
+		chapterXhtml: chapter.xhtml,
+		assets,
 	});
 
 	const outputPath = await getNextAvailableOutputPath(plugin, activeFile, version);

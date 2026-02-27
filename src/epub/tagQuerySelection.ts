@@ -2,7 +2,8 @@ import type { CachedMetadata, TFile } from "obsidian";
 import type VaultBinderPlugin from "../main";
 import { parseSupportedFancyStoryNodes } from "../features/fancyAStory/supportedNodes";
 import { renderSupportedNodesAsXhtml } from "./xhtml/renderSupportedNodes";
-import type { EpubBookChapter } from "./buildEpubBook";
+import type { EpubBookAsset, EpubBookChapter } from "./buildEpubBook";
+import { EpubImageAssetCollector } from "./imageAssets";
 
 export function parseTagQuery(rawQuery: string): string[] {
 	return [
@@ -37,8 +38,9 @@ export function getMatchingFilesForTagQuery(
 export async function buildRenderableChapters(
 	plugin: VaultBinderPlugin,
 	files: TFile[]
-): Promise<{ chapters: EpubBookChapter[]; skipped: number }> {
+): Promise<{ chapters: EpubBookChapter[]; assets: EpubBookAsset[]; skipped: number }> {
 	const chapters: EpubBookChapter[] = [];
+	const imageCollector = new EpubImageAssetCollector(plugin);
 	let skipped = 0;
 
 	for (const file of files) {
@@ -49,13 +51,20 @@ export async function buildRenderableChapters(
 			continue;
 		}
 
+		const imageHrefByRef = await imageCollector.resolveImageRefsForNodes(file, nodes);
 		chapters.push({
 			title: file.basename,
-			xhtml: renderSupportedNodesAsXhtml(nodes, file.basename),
+			xhtml: renderSupportedNodesAsXhtml(nodes, file.basename, {
+				resolveImageRef: (imageRef) => imageHrefByRef.get(imageRef.trim()) ?? null,
+			}),
 		});
 	}
 
-	return { chapters, skipped };
+	return {
+		chapters,
+		assets: imageCollector.getAssets(),
+		skipped,
+	};
 }
 
 function noteMatchesTagQuery(

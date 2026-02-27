@@ -48,7 +48,7 @@ async function exportUsingProfile(
 	}
 
 	matchingFiles.sort((left, right) => left.path.localeCompare(right.path));
-	const { chapters, skipped } = await buildRenderableChapters(plugin, matchingFiles);
+	const { chapters, assets, skipped } = await buildRenderableChapters(plugin, matchingFiles);
 	if (chapters.length === 0) {
 		new Notice(
 			`Matched ${matchingFiles.length} notes for "${profile.name}", but none contained currently supported renderable blocks.`
@@ -62,6 +62,7 @@ async function exportUsingProfile(
 	const epubBytes = buildEpubBook({
 		title,
 		chapters,
+		assets,
 	});
 
 	const outputPath = await getNextAvailableProfilePath(plugin, profile, version);

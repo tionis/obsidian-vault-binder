@@ -29,14 +29,29 @@ import type {
 	TimelineNode,
 } from "../../features/fancyAStory/supportedNodes";
 
-export function renderSupportedNodesAsXhtml(nodes: SupportedNode[], title = "Feature preview"): string {
-	const body = nodes.map((node) => renderNode(node)).join("\n");
+export interface XhtmlRenderOptions {
+	resolveImageRef?: (imageRef: string) => string | null;
+}
+
+interface RenderContext {
+	resolveImageRef?: (imageRef: string) => string | null;
+}
+
+export function renderSupportedNodesAsXhtml(
+	nodes: SupportedNode[],
+	title = "Feature preview",
+	options: XhtmlRenderOptions = {}
+): string {
+	const context: RenderContext = {
+		resolveImageRef: options.resolveImageRef,
+	};
+	const body = nodes.map((node) => renderNode(node, context)).join("\n");
 	return buildXhtmlDocument(title, body);
 }
 
-function renderNode(node: SupportedNode): string {
+function renderNode(node: SupportedNode, context: RenderContext): string {
 	if (node.type === "captionedImage") {
-		return renderCaptionedImageNode(node);
+		return renderCaptionedImageNode(node, context);
 	}
 
 	if (node.type === "quotation") {
@@ -68,23 +83,23 @@ function renderNode(node: SupportedNode): string {
 	}
 
 	if (node.type === "heroImage") {
-		return renderHeroImageNode(node);
+		return renderHeroImageNode(node, context);
 	}
 
 	if (node.type === "polaroid") {
-		return renderPolaroidNode(node);
+		return renderPolaroidNode(node, context);
 	}
 
 	if (node.type === "annotatedImage") {
-		return renderAnnotatedImageNode(node);
+		return renderAnnotatedImageNode(node, context);
 	}
 
 	if (node.type === "grid") {
-		return renderGridNode(node);
+		return renderGridNode(node, context);
 	}
 
 	if (node.type === "masonry") {
-		return renderMasonryNode(node);
+		return renderMasonryNode(node, context);
 	}
 
 	if (node.type === "noteBackground") {
@@ -92,11 +107,11 @@ function renderNode(node: SupportedNode): string {
 	}
 
 	if (node.type === "banner") {
-		return renderBannerNode(node);
+		return renderBannerNode(node, context);
 	}
 
 	if (node.type === "footerImage") {
-		return renderFooterImageNode(node);
+		return renderFooterImageNode(node, context);
 	}
 
 	if (node.type === "noteAccent") {
@@ -124,7 +139,7 @@ function renderNode(node: SupportedNode): string {
 	}
 
 	if (node.type === "dataHeader") {
-		return renderDataHeaderNode(node);
+		return renderDataHeaderNode(node, context);
 	}
 
 	if (node.type === "email") {
@@ -132,7 +147,7 @@ function renderNode(node: SupportedNode): string {
 	}
 
 	if (node.type === "infobox") {
-		return renderInfoboxNode(node);
+		return renderInfoboxNode(node, context);
 	}
 
 	if (node.type === "familyTree") {
@@ -142,10 +157,12 @@ function renderNode(node: SupportedNode): string {
 	return "";
 }
 
-function renderCaptionedImageNode(node: CaptionedImageNode): string {
-	const imageRefHtml = node.imageRef
-		? `<p class="vb-image-ref">Image reference: ${escapeHtml(node.imageRef)}</p>`
-		: '<p class="vb-image-ref vb-image-missing">Image reference not found</p>';
+function renderCaptionedImageNode(node: CaptionedImageNode, context: RenderContext): string {
+	const imageRefHtml = renderImageFromRef(node.imageRef, context, {
+		missingLabel: "Image reference not found",
+		unresolvedPrefix: "Image reference: ",
+		altText: node.caption || "Captioned image",
+	});
 
 	return `<figure class="vb-caption" data-line="${node.line}">
 ${imageRefHtml}
@@ -237,11 +254,13 @@ ${body}
 </section>`;
 }
 
-function renderHeroImageNode(node: HeroImageNode): string {
+function renderHeroImageNode(node: HeroImageNode, context: RenderContext): string {
 	const title = node.title ? `<h3>${escapeHtml(node.title)}</h3>` : "";
-	const imageRef = node.imageRef
-		? `<p class="vb-image-ref">Image reference: ${escapeHtml(node.imageRef)}</p>`
-		: '<p class="vb-image-ref vb-image-missing">Image reference not found</p>';
+	const imageRef = renderImageFromRef(node.imageRef, context, {
+		missingLabel: "Image reference not found",
+		unresolvedPrefix: "Image reference: ",
+		altText: node.title ?? "Hero image",
+	});
 	const body = renderParagraphs(node.body);
 	const classes = [
 		"vb-hero-image",
@@ -259,11 +278,13 @@ ${body}
 </figure>`;
 }
 
-function renderPolaroidNode(node: PolaroidNode): string {
+function renderPolaroidNode(node: PolaroidNode, context: RenderContext): string {
 	const title = node.title ? `<h4>${escapeHtml(node.title)}</h4>` : "";
-	const imageRef = node.imageRef
-		? `<p class="vb-image-ref">Image reference: ${escapeHtml(node.imageRef)}</p>`
-		: '<p class="vb-image-ref vb-image-missing">Image reference not found</p>';
+	const imageRef = renderImageFromRef(node.imageRef, context, {
+		missingLabel: "Image reference not found",
+		unresolvedPrefix: "Image reference: ",
+		altText: node.title ?? "Polaroid image",
+	});
 	const body = renderParagraphs(node.body);
 	return `<figure class="vb-polaroid vb-polaroid-${escapeHtml(node.alignment)}" data-line="${node.line}">
 ${imageRef}
@@ -272,10 +293,12 @@ ${body}
 </figure>`;
 }
 
-function renderAnnotatedImageNode(node: AnnotatedImageNode): string {
-	const imageRef = node.imageRef
-		? `<p class="vb-image-ref">Image reference: ${escapeHtml(node.imageRef)}</p>`
-		: '<p class="vb-image-ref vb-image-missing">Image reference not found</p>';
+function renderAnnotatedImageNode(node: AnnotatedImageNode, context: RenderContext): string {
+	const imageRef = renderImageFromRef(node.imageRef, context, {
+		missingLabel: "Image reference not found",
+		unresolvedPrefix: "Image reference: ",
+		altText: node.tooltip ?? "Annotated image",
+	});
 	const tooltip = node.tooltip ? `<figcaption class="vb-tooltip-text">${escapeHtml(node.tooltip)}</figcaption>` : "";
 	const body = renderParagraphs(node.body);
 
@@ -286,7 +309,7 @@ ${body}
 </figure>`;
 }
 
-function renderGridNode(node: GridNode): string {
+function renderGridNode(node: GridNode, context: RenderContext): string {
 	const items = node.items
 		.map((item) => {
 			if (item.type === "text") {
@@ -296,8 +319,13 @@ ${renderParagraphs(item.text)}
 			}
 
 			if (item.type === "image") {
+				const image = renderImageFromRef(item.imageRef, context, {
+					missingLabel: "Image reference not found",
+					unresolvedPrefix: "Image reference: ",
+					altText: "Grid image",
+				});
 				return `<div class="vb-grid-item vb-grid-span-${item.span}">
-<p class="vb-image-ref">Image reference: ${escapeHtml(item.imageRef)}</p>
+${image}
 </div>`;
 			}
 
@@ -316,12 +344,17 @@ ${items}
 </section>`;
 }
 
-function renderMasonryNode(node: MasonryNode): string {
+function renderMasonryNode(node: MasonryNode, context: RenderContext): string {
 	const items = node.items
 		.map((item) => {
 			const link = item.linkTarget ? `<p class="vb-masonry-link">Link: ${escapeHtml(item.linkTarget)}</p>` : "";
+			const image = renderImageFromRef(item.imageRef, context, {
+				missingLabel: "Image reference not found",
+				unresolvedPrefix: "Image reference: ",
+				altText: item.linkTarget ?? "Masonry image",
+			});
 			return `<figure class="vb-masonry-item">
-<p class="vb-image-ref">Image reference: ${escapeHtml(item.imageRef)}</p>
+${image}
 ${link}
 </figure>`;
 		})
@@ -345,10 +378,12 @@ function renderNoteBackgroundNode(node: NoteBackgroundNode): string {
 </section>`;
 }
 
-function renderBannerNode(node: BannerNode): string {
-	const imageRef = node.imageRef
-		? `<p class="vb-image-ref">Banner image reference: ${escapeHtml(node.imageRef)}</p>`
-		: '<p class="vb-image-ref vb-image-missing">Banner image reference not found</p>';
+function renderBannerNode(node: BannerNode, context: RenderContext): string {
+	const imageRef = renderImageFromRef(node.imageRef, context, {
+		missingLabel: "Banner image reference not found",
+		unresolvedPrefix: "Banner image reference: ",
+		altText: "Banner image",
+	});
 	const variants = node.variants.map((variant) => `<span>${escapeHtml(variant)}</span>`).join("");
 
 	return `<section class="vb-banner" data-line="${node.line}">
@@ -358,10 +393,12 @@ ${imageRef}
 </section>`;
 }
 
-function renderFooterImageNode(node: FooterImageNode): string {
-	const imageRef = node.imageRef
-		? `<p class="vb-image-ref">Footer image reference: ${escapeHtml(node.imageRef)}</p>`
-		: '<p class="vb-image-ref vb-image-missing">Footer image reference not found</p>';
+function renderFooterImageNode(node: FooterImageNode, context: RenderContext): string {
+	const imageRef = renderImageFromRef(node.imageRef, context, {
+		missingLabel: "Footer image reference not found",
+		unresolvedPrefix: "Footer image reference: ",
+		altText: "Footer image",
+	});
 	const variants = node.variants.map((variant) => `<span>${escapeHtml(variant)}</span>`).join("");
 	const backgroundMode = node.backgroundMode ? "<p>Rendered as background mode.</p>" : "";
 
@@ -507,15 +544,25 @@ ${lines}
 </section>`;
 }
 
-function renderDataHeaderNode(node: DataHeaderNode): string {
+function renderDataHeaderNode(node: DataHeaderNode, context: RenderContext): string {
 	const variantClass = `vb-data-header-${escapeHtml(node.variant)}`;
 	const titleParts = node.titleParts
 		.map((part) => `<span class="vb-data-header-part">${escapeHtml(part)}</span>`)
 		.join("");
 	const title = titleParts.length > 0 ? `<header class="vb-data-header-title">${titleParts}</header>` : "";
-	const icon = node.iconRef
-		? `<p class="vb-image-ref vb-data-header-icon ${node.iconNoBorder ? "vb-no-border" : ""}">Icon: ${escapeHtml(node.iconRef)}</p>`
-		: "";
+	const resolvedIconClass = node.iconNoBorder
+		? "vb-embedded-image vb-data-header-icon vb-no-border"
+		: "vb-embedded-image vb-data-header-icon";
+	const unresolvedIconClass = node.iconNoBorder
+		? "vb-data-header-icon vb-no-border"
+		: "vb-data-header-icon";
+	const icon = renderImageFromRef(node.iconRef, context, {
+		missingLabel: "",
+		unresolvedPrefix: "Icon: ",
+		altText: "Data header icon",
+		resolvedClassName: resolvedIconClass,
+		unresolvedClassName: unresolvedIconClass,
+	});
 	const table = node.table ? renderMarkdownTable(node.table, "vb-data-header-table") : "";
 	const body = renderParagraphs(node.body);
 
@@ -547,19 +594,31 @@ ${body}
 </section>`;
 }
 
-function renderInfoboxNode(node: InfoboxNode): string {
+function renderInfoboxNode(node: InfoboxNode, context: RenderContext): string {
 	const title = node.title
 		? `<h3 class="vb-infobox-title vb-infobox-title-${escapeHtml(node.titleStyle)}">${escapeHtml(node.title)}</h3>`
 		: "";
-	const cover = node.coverImageRef
-		? `<p class="vb-image-ref vb-infobox-cover">Cover: ${escapeHtml(node.coverImageRef)}</p>`
-		: "";
-	const icon = node.iconImageRef
-		? `<p class="vb-image-ref vb-infobox-icon">Icon: ${escapeHtml(node.iconImageRef)}</p>`
-		: "";
-	const background = node.backgroundImageRef
-		? `<p class="vb-image-ref vb-infobox-background">Background: ${escapeHtml(node.backgroundImageRef)}</p>`
-		: "";
+	const cover = renderImageFromRef(node.coverImageRef, context, {
+		missingLabel: "",
+		unresolvedPrefix: "Cover: ",
+		altText: node.title ? `${node.title} cover image` : "Infobox cover image",
+		resolvedClassName: "vb-embedded-image vb-infobox-cover",
+		unresolvedClassName: "vb-infobox-cover",
+	});
+	const icon = renderImageFromRef(node.iconImageRef, context, {
+		missingLabel: "",
+		unresolvedPrefix: "Icon: ",
+		altText: node.title ? `${node.title} icon image` : "Infobox icon image",
+		resolvedClassName: "vb-embedded-image vb-infobox-icon",
+		unresolvedClassName: "vb-infobox-icon",
+	});
+	const background = renderImageFromRef(node.backgroundImageRef, context, {
+		missingLabel: "",
+		unresolvedPrefix: "Background: ",
+		altText: node.title ? `${node.title} background image` : "Infobox background image",
+		resolvedClassName: "vb-embedded-image vb-infobox-background",
+		unresolvedClassName: "vb-infobox-background",
+	});
 	const table = node.table ? renderMarkdownTable(node.table, "vb-infobox-table") : "";
 	const body = renderParagraphs(node.body);
 	const footer = node.footer ? `<footer class="vb-infobox-footer">${renderParagraphs(node.footer)}</footer>` : "";
@@ -616,6 +675,38 @@ ${childrenHtml}
 </li>`;
 }
 
+function renderImageFromRef(
+	imageRef: string | null,
+	context: RenderContext,
+	options: {
+		missingLabel: string;
+		unresolvedPrefix: string;
+		altText: string;
+		resolvedClassName?: string;
+		unresolvedClassName?: string;
+	}
+): string {
+	const resolvedClassName = options.resolvedClassName ?? "vb-embedded-image";
+	const unresolvedClassName = options.unresolvedClassName
+		? `vb-image-ref ${options.unresolvedClassName}`
+		: "vb-image-ref";
+
+	if (!imageRef) {
+		if (!options.missingLabel) {
+			return "";
+		}
+		return `<p class="${escapeHtml(unresolvedClassName)} vb-image-missing">${escapeHtml(options.missingLabel)}</p>`;
+	}
+
+	const resolvedHref = context.resolveImageRef?.(imageRef) ?? null;
+	if (resolvedHref) {
+		return `<img class="${escapeHtml(resolvedClassName)}" src="${escapeHtml(resolvedHref)}" alt="${escapeHtml(options.altText)}" />`;
+	}
+
+	const unresolvedText = `${options.unresolvedPrefix}${imageRef}`;
+	return `<p class="${escapeHtml(unresolvedClassName)}">${escapeHtml(unresolvedText)}</p>`;
+}
+
 function renderMarkdownTable(table: MarkdownTable, className: string): string {
 	const header = table.headers
 		? `<thead><tr>${table.headers.map((cell) => `<th>${escapeHtml(cell)}</th>`).join("")}</tr></thead>`
@@ -653,6 +744,7 @@ function buildXhtmlDocument(title: string, body: string): string {
 body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin: 1.2rem; }
 .vb-caption { border: 1px solid #ddd; margin: 0 0 1rem 0; padding: 0.5rem; }
 .vb-caption figcaption { font-style: italic; margin-top: 0.4rem; }
+.vb-embedded-image { display: block; height: auto; margin: 0 0 0.4rem 0; max-width: 100%; }
 .vb-image-ref { font-size: 0.9rem; margin: 0; }
 .vb-image-missing { color: #8a0000; }
 .vb-quotation { border-left: 4px solid #999; margin: 0 0 1rem 0; padding: 0.4rem 0.8rem; }
@@ -786,6 +878,8 @@ body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin:
 .vb-infobox-full-width { max-width: 100%; }
 .vb-infobox-title { margin: 0 0 0.45rem 0; text-align: center; }
 .vb-infobox-title-h1 { border-bottom: 1px solid #aab3ba; padding-bottom: 0.2rem; }
+.vb-infobox-cover, .vb-infobox-background { margin-bottom: 0.55rem; }
+.vb-infobox-icon { margin-bottom: 0.45rem; max-width: 6rem; }
 .vb-infobox-table { border-collapse: collapse; margin: 0 0 0.5rem 0; width: 100%; }
 .vb-infobox-table th, .vb-infobox-table td { border: 1px solid #cfd5db; padding: 0.2rem 0.35rem; }
 .vb-infobox-no-header .vb-infobox-table thead { display: none; }

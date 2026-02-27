@@ -19,7 +19,7 @@ export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promi
 	}
 
 	matchingFiles.sort((left, right) => left.path.localeCompare(right.path));
-	const { chapters, skipped } = await buildRenderableChapters(plugin, matchingFiles);
+	const { chapters, assets, skipped } = await buildRenderableChapters(plugin, matchingFiles);
 
 	if (chapters.length === 0) {
 		new Notice(
@@ -34,6 +34,7 @@ export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promi
 	const epubBytes = buildEpubBook({
 		title: collectionTitle,
 		chapters,
+		assets,
 	});
 
 	const outputPath = await getNextAvailableCollectionPath(plugin, queryTags, version);

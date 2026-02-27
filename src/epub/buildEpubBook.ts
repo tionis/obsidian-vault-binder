@@ -5,9 +5,17 @@ export interface EpubBookChapter {
 	xhtml: string;
 }
 
+export interface EpubBookAsset {
+	id: string;
+	href: string;
+	mediaType: string;
+	bytes: Uint8Array;
+}
+
 export interface EpubBookInput {
 	title: string;
 	chapters: EpubBookChapter[];
+	assets?: EpubBookAsset[];
 	language?: string;
 	identifier?: string;
 	modified?: Date;
@@ -22,6 +30,7 @@ export function buildEpubBook(input: EpubBookInput): Uint8Array {
 	const modifiedDate = input.modified ?? new Date();
 	const identifier = input.identifier ?? buildPublicationIdentifier();
 	const modified = toEpubModified(modifiedDate);
+	const assets = input.assets ?? [];
 
 	const chapterEntries = input.chapters.map((chapter, index) => ({
 		title: chapter.title,
@@ -40,6 +49,11 @@ export function buildEpubBook(input: EpubBookInput): Uint8Array {
 			id: entry.itemId,
 			href: `text/${entry.fileName}`,
 		})),
+		assets: assets.map((asset) => ({
+			id: asset.id,
+			href: asset.href,
+			mediaType: asset.mediaType,
+		})),
 	});
 
 	const chapterDirectory: Zippable = {};
@@ -47,16 +61,21 @@ export function buildEpubBook(input: EpubBookInput): Uint8Array {
 		chapterDirectory[chapter.fileName] = strToU8(chapter.xhtml);
 	}
 
+	const oebpsDirectory: Zippable = {
+		"content.opf": strToU8(contentOpf),
+		"nav.xhtml": strToU8(navXhtml),
+		text: chapterDirectory,
+	};
+	for (const asset of assets) {
+		setNestedFile(oebpsDirectory, asset.href, asset.bytes);
+	}
+
 	const archive: Zippable = {
 		mimetype: [strToU8("application/epub+zip"), { level: 0 }],
 		"META-INF": {
 			"container.xml": strToU8(buildContainerXml()),
 		},
-		"OEBPS": {
-			"content.opf": strToU8(contentOpf),
-			"nav.xhtml": strToU8(navXhtml),
-			text: chapterDirectory,
-		},
+		OEBPS: oebpsDirectory,
 	};
 
 	return zipSync(archive, { level: 6, mtime: modifiedDate });
@@ -77,13 +96,21 @@ function buildContentOpf(args: {
 	identifier: string;
 	modified: string;
 	chapters: Array<{ id: string; href: string }>;
+	assets: Array<{ id: string; href: string; mediaType: string }>;
 }): string {
-	const manifestItems = args.chapters
+	const chapterManifestItems = args.chapters
 		.map(
 			(chapter) =>
 				`<item id="${escapeXml(chapter.id)}" href="${escapeXml(chapter.href)}" media-type="application/xhtml+xml"/>`
 		)
 		.join("\n\t\t");
+	const assetManifestItems = args.assets
+		.map(
+			(asset) =>
+				`<item id="${escapeXml(asset.id)}" href="${escapeXml(asset.href)}" media-type="${escapeXml(asset.mediaType)}"/>`
+		)
+		.join("\n\t\t");
+	const manifestItems = [chapterManifestItems, assetManifestItems].filter(Boolean).join("\n\t\t");
 	const spineItems = args.chapters
 		.map((chapter) => `<itemref idref="${escapeXml(chapter.id)}"/>`)
 		.join("\n\t\t");
@@ -156,4 +183,37 @@ function escapeXml(value: string): string {
 		.replace(/>/g, "&gt;")
 		.replace(/"/g, "&quot;")
 		.replace(/'/g, "&apos;");
+}
+
+function setNestedFile(root: Zippable, path: string, content: Uint8Array): void {
+	const segments = path.split("/").filter(Boolean);
+	if (segments.length === 0) {
+		throw new Error("EPUB asset path cannot be empty.");
+	}
+
+	let cursor = root;
+	for (let index = 0; index < segments.length; index += 1) {
+		const segment = segments[index];
+		if (!segment || segment === "." || segment === "..") {
+			throw new Error(`Invalid EPUB asset path segment: ${segment}`);
+		}
+
+		const isLeaf = index === segments.length - 1;
+		if (isLeaf) {
+			cursor[segment] = content;
+			return;
+		}
+
+		const existing = cursor[segment];
+		if (
+			!existing ||
+			existing instanceof Uint8Array ||
+			typeof existing === "string" ||
+			Array.isArray(existing)
+		) {
+			cursor[segment] = {};
+		}
+
+		cursor = cursor[segment] as Zippable;
+	}
 }

@@ -10,6 +10,7 @@ Obsidian community plugin to compile wiki-style notes into EPUB ebooks.
 - Export a tag-selected collection as a multi-chapter EPUB.
 - Export a configured profile (name + tag query + match mode + output folder) as a multi-chapter EPUB.
 - Auto-increment export versions per note/query/profile (`v1`, `v2`, ...).
+- Embed referenced image assets directly in EPUB output for supported image-based nodes.
 
 ## Selection query export
 
@@ -46,6 +47,7 @@ The parser/renderer currently supports a growing subset of Fancy A Story callout
 - Custom sheet start: autopsy (sectionized fallback renderer with metadata and known area mapping).
 
 Notes without supported renderable blocks are skipped by EPUB export commands.
+When an image reference cannot be resolved to a supported image file, a textual fallback is rendered instead.
 
 ## Development
 
