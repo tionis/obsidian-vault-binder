@@ -1,7 +1,7 @@
 {
-	"name": "obsidian-sample-plugin",
-	"version": "1.0.0",
-	"description": "This is a sample plugin for Obsidian (https://obsidian.md)",
+	"name": "vault-binder",
+	"version": "0.0.1",
+	"description": "Obsidian plugin to compile vault notes into EPUB ebooks.",
 	"main": "main.js",
 	"type": "module",
 	"scripts": {
