@@ -1,36 +1,38 @@
-import {App, PluginSettingTab, Setting} from "obsidian";
-import MyPlugin from "./main";
+import { App, PluginSettingTab, Setting } from "obsidian";
+import VaultBinderPlugin from "./main";
 
-export interface MyPluginSettings {
-	mySetting: string;
+export interface VaultBinderSettings {
+	enableFancyStoryAnalyzer: boolean;
 }
 
-export const DEFAULT_SETTINGS: MyPluginSettings = {
-	mySetting: 'default'
-}
+export const DEFAULT_SETTINGS: VaultBinderSettings = {
+	enableFancyStoryAnalyzer: true,
+};
 
-export class SampleSettingTab extends PluginSettingTab {
-	plugin: MyPlugin;
+export class VaultBinderSettingTab extends PluginSettingTab {
+	plugin: VaultBinderPlugin;
 
-	constructor(app: App, plugin: MyPlugin) {
+	constructor(app: App, plugin: VaultBinderPlugin) {
 		super(app, plugin);
 		this.plugin = plugin;
 	}
 
 	display(): void {
-		const {containerEl} = this;
-
+		const { containerEl } = this;
 		containerEl.empty();
 
 		new Setting(containerEl)
-			.setName('Settings #1')
-			.setDesc('It\'s a secret')
-			.addText(text => text
-				.setPlaceholder('Enter your secret')
-				.setValue(this.plugin.settings.mySetting)
-				.onChange(async (value) => {
-					this.plugin.settings.mySetting = value;
-					await this.plugin.saveSettings();
-				}));
+			.setName("Enable fancy a story analyzer command")
+			.setDesc(
+				"Adds a command that scans the active note for fancy a story patterns and maps them to vault-binder canonical nodes."
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.enableFancyStoryAnalyzer)
+					.onChange(async (value) => {
+						this.plugin.settings.enableFancyStoryAnalyzer = value;
+						await this.plugin.saveSettings();
+					})
+			);
 	}
 }
