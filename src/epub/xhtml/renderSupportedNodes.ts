@@ -1,4 +1,5 @@
 import type {
+	AsideNode,
 	CaptionedImageNode,
 	ConversationNode,
 	DataHeaderNode,
@@ -7,6 +8,8 @@ import type {
 	InfoboxNode,
 	LetterNode,
 	MarkdownTable,
+	MovieScriptBlock,
+	MovieScriptNode,
 	PageBreakNode,
 	PoemNode,
 	QuotationNode,
@@ -46,6 +49,14 @@ function renderNode(node: SupportedNode): string {
 
 	if (node.type === "pageBreak") {
 		return renderPageBreakNode(node);
+	}
+
+	if (node.type === "aside") {
+		return renderAsideNode(node);
+	}
+
+	if (node.type === "movieScript") {
+		return renderMovieScriptNode(node);
 	}
 
 	if (node.type === "dataHeader") {
@@ -150,6 +161,53 @@ ${citation}
 
 function renderPageBreakNode(node: PageBreakNode): string {
 	return `<hr class="vb-page-break vb-page-break-${escapeHtml(node.size)}" data-line="${node.line}" />`;
+}
+
+function renderAsideNode(node: AsideNode): string {
+	const content = escapeHtml(node.content).replace(/\r?\n/g, "<br/>");
+	return `<aside class="vb-aside vb-aside-${escapeHtml(node.variant)}" data-line="${node.line}">
+<p>${content}</p>
+</aside>`;
+}
+
+function renderMovieScriptNode(node: MovieScriptNode): string {
+	const blocks = node.blocks.map((block) => renderMovieScriptBlock(block)).join("\n");
+	return `<section class="vb-movie-script" data-line="${node.line}">
+${blocks}
+</section>`;
+}
+
+function renderMovieScriptBlock(block: MovieScriptBlock): string {
+	if (block.type === "scene") {
+		return `<h3 class="vb-script-scene" data-line="${block.line}">${escapeHtml(block.text)}</h3>`;
+	}
+
+	if (block.type === "action") {
+		return `<p class="vb-script-action" data-line="${block.line}">${escapeHtml(block.text)}</p>`;
+	}
+
+	if (block.type === "transition") {
+		const suffix = block.text.endsWith(":") ? "" : ":";
+		return `<p class="vb-script-transition" data-line="${block.line}">${escapeHtml(block.text)}${suffix}</p>`;
+	}
+
+	const lines = block.lines
+		.map((line) => {
+			const parenthetical = line.parenthetical
+				? `<p class="vb-script-parenthetical">${escapeHtml(line.parenthetical)}</p>`
+				: "";
+			const dialogue = line.text
+				? `<p class="vb-script-dialogue">${escapeHtml(line.text)}</p>`
+				: '<p class="vb-script-dialogue">&nbsp;</p>';
+			return `${parenthetical}
+${dialogue}`;
+		})
+		.join("\n");
+
+	return `<section class="vb-script-character" data-line="${block.line}">
+<p class="vb-script-character-name">${escapeHtml(block.character)}</p>
+${lines}
+</section>`;
 }
 
 function renderDataHeaderNode(node: DataHeaderNode): string {
@@ -322,6 +380,19 @@ body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin:
 .vb-page-break-thin { margin: 0.8rem 0; }
 .vb-page-break-large { margin: 1.8rem 0; }
 .vb-page-break-x-large { margin: 2.6rem 0; }
+.vb-aside { border: 1px solid #c1c8cf; margin: 0 0 1rem 0; max-width: 16rem; padding: 0.6rem; }
+.vb-aside p { margin: 0; }
+.vb-aside-left { margin-right: auto; }
+.vb-aside-right { margin-left: auto; }
+.vb-aside-default { margin-left: auto; margin-right: auto; }
+.vb-movie-script { border: 1px solid #cdd3da; font-family: "Courier New", Courier, monospace; margin: 0 0 1rem 0; padding: 0.9rem; }
+.vb-script-scene { font-size: 1rem; margin: 1rem 0 0.45rem 0; text-transform: uppercase; }
+.vb-script-action { margin: 0 0 0.55rem 0; }
+.vb-script-transition { margin: 0.6rem 0; text-align: right; text-transform: uppercase; }
+.vb-script-character { margin: 0.7rem auto; max-width: 22rem; }
+.vb-script-character-name { margin: 0; padding-left: 38%; text-transform: uppercase; }
+.vb-script-parenthetical { margin: 0 0 0.15rem 0; text-align: center; }
+.vb-script-dialogue { margin: 0; }
 .vb-data-header { border: 1px solid #c8d5e0; margin: 0 0 1rem 0; padding: 0.8rem; }
 .vb-data-header-title { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem 0.8rem; margin-bottom: 0.4rem; font-weight: 700; }
 .vb-data-header-part:nth-child(odd) { text-align: left; }

@@ -64,6 +64,56 @@ export interface PageBreakNode {
 	size: "default" | "thin" | "large" | "x-large";
 }
 
+export interface AsideNode {
+	type: "aside";
+	line: number;
+	variant: "default" | "left" | "right";
+	content: string;
+	source: "html-aside" | "inline-tag";
+}
+
+export interface MovieScriptDialogueLine {
+	parenthetical: string | null;
+	text: string;
+}
+
+export interface MovieScriptSceneBlock {
+	type: "scene";
+	line: number;
+	text: string;
+}
+
+export interface MovieScriptActionBlock {
+	type: "action";
+	line: number;
+	text: string;
+}
+
+export interface MovieScriptTransitionBlock {
+	type: "transition";
+	line: number;
+	text: string;
+}
+
+export interface MovieScriptDialogueBlock {
+	type: "dialogue";
+	line: number;
+	character: string;
+	lines: MovieScriptDialogueLine[];
+}
+
+export type MovieScriptBlock =
+	| MovieScriptSceneBlock
+	| MovieScriptActionBlock
+	| MovieScriptTransitionBlock
+	| MovieScriptDialogueBlock;
+
+export interface MovieScriptNode {
+	type: "movieScript";
+	line: number;
+	blocks: MovieScriptBlock[];
+}
+
 export interface MarkdownTable {
 	headers: string[] | null;
 	rows: string[][];
@@ -133,6 +183,8 @@ export type SupportedNode =
 	| LetterNode
 	| PoemNode
 	| PageBreakNode
+	| AsideNode
+	| MovieScriptNode
 	| DataHeaderNode
 	| EmailNode
 	| InfoboxNode
@@ -167,9 +219,13 @@ const MARKDOWN_HEADING_REGEX = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/;
 const SPAN_WED_REGEX = /<span\s+class=(["'])wed\1[^>]*>\s*<\/span>/gi;
 const TAG_WED_REGEX = /(^|\s)#wed\b/gi;
 const NBSP_REGEX = /&nbsp;|\u00a0/gi;
+const HTML_ASIDE_REGEX = /<aside\b[^>]*>([\s\S]*?)<\/aside>/gi;
+const INLINE_ASIDE_REGEX = /<(?:s|span)\b([^>]*?)>([\s\S]*?)<\/(?:s|span)>/gi;
+const CLASS_ATTRIBUTE_REGEX = /\bclass=(["'])(.*?)\1/i;
 
 export function parseSupportedFancyStoryNodes(markdown: string): SupportedNode[] {
 	const { frontmatter, body } = splitFrontmatter(markdown);
+	const cssClasses = frontmatter ? parseCssClassesFromFrontmatter(frontmatter) : [];
 	const blocks = parseTopLevelCalloutBlocks(body).filter((block) =>
 		SUPPORTED_CALLOUT_TYPES.has(block.calloutType)
 	);
@@ -241,14 +297,24 @@ export function parseSupportedFancyStoryNodes(markdown: string): SupportedNode[]
 		}
 	}
 
-	if (frontmatter) {
-		const cssClasses = parseCssClassesFromFrontmatter(frontmatter);
-		const hasFamilyTreeClass = cssClasses.some((cssClass) => cssClass.toLowerCase() === "family-tree");
-		if (hasFamilyTreeClass) {
-			const cssFamilyTreeNode = parseFamilyTreeCssClassNode(body);
-			if (cssFamilyTreeNode) {
-				nodes.push(cssFamilyTreeNode);
-			}
+	const asideNodes = parseAsideNodes(body);
+	if (asideNodes.length > 0) {
+		nodes.push(...asideNodes);
+	}
+
+	const hasFamilyTreeClass = cssClasses.some((cssClass) => cssClass.toLowerCase() === "family-tree");
+	if (hasFamilyTreeClass) {
+		const cssFamilyTreeNode = parseFamilyTreeCssClassNode(body);
+		if (cssFamilyTreeNode) {
+			nodes.push(cssFamilyTreeNode);
+		}
+	}
+
+	const hasMovieScriptClass = cssClasses.some((cssClass) => cssClass.toLowerCase() === "movie-script");
+	if (hasMovieScriptClass) {
+		const movieScriptNode = parseMovieScriptNode(body);
+		if (movieScriptNode) {
+			nodes.push(movieScriptNode);
 		}
 	}
 
@@ -665,6 +731,198 @@ function parseFamilyTreeCssClassNode(body: string): FamilyTreeNode | null {
 	};
 }
 
+function parseAsideNodes(body: string): AsideNode[] {
+	const nodes: AsideNode[] = [];
+	const htmlAsideMatcher = new RegExp(HTML_ASIDE_REGEX.source, "gi");
+	const inlineAsideMatcher = new RegExp(INLINE_ASIDE_REGEX.source, "gi");
+
+	let htmlMatch: RegExpExecArray | null;
+	while ((htmlMatch = htmlAsideMatcher.exec(body)) !== null) {
+		const content = normalizeNbsp((htmlMatch[1] ?? "").trim());
+		if (content.length === 0) {
+			continue;
+		}
+
+		nodes.push({
+			type: "aside",
+			line: lineNumberFromIndex(body, htmlMatch.index),
+			variant: "default",
+			content,
+			source: "html-aside",
+		});
+	}
+
+	let inlineMatch: RegExpExecArray | null;
+	while ((inlineMatch = inlineAsideMatcher.exec(body)) !== null) {
+		const attributes = inlineMatch[1] ?? "";
+		const content = normalizeNbsp((inlineMatch[2] ?? "").trim());
+		if (content.length === 0) {
+			continue;
+		}
+
+		const classValue = attributes.match(CLASS_ATTRIBUTE_REGEX)?.[2] ?? "";
+		const classes = classValue
+			.split(/\s+/)
+			.map((token) => token.toLowerCase())
+			.filter(Boolean);
+		const variant: AsideNode["variant"] = classes.includes("aside-left")
+			? "left"
+			: classes.includes("aside-right")
+				? "right"
+				: "default";
+
+		if (variant === "default") {
+			continue;
+		}
+
+		nodes.push({
+			type: "aside",
+			line: lineNumberFromIndex(body, inlineMatch.index),
+			variant,
+			content,
+			source: "inline-tag",
+		});
+	}
+
+	nodes.sort((left, right) => left.line - right.line);
+	return nodes;
+}
+
+function parseMovieScriptNode(body: string): MovieScriptNode | null {
+	const lines = body.split(/\r?\n/);
+	const allCalloutBlocks = parseTopLevelCalloutBlocks(body);
+	const calloutByStartLine = new Map<number, ParsedCalloutBlock>();
+	for (const block of allCalloutBlocks) {
+		calloutByStartLine.set(block.startLine, block);
+	}
+
+	const blocks: MovieScriptBlock[] = [];
+	let lineNumber = 1;
+
+	while (lineNumber <= lines.length) {
+		const callout = calloutByStartLine.get(lineNumber);
+		if (callout) {
+			if (callout.calloutType === "transition") {
+				const text = normalizeMovieScriptText(callout.title ?? buildNormalizedBody(callout.bodyLines)).toUpperCase();
+				if (text.length > 0) {
+					blocks.push({
+						type: "transition",
+						line: callout.startLine,
+						text,
+					});
+				}
+			}
+
+			if (callout.calloutType === "character") {
+				const dialogue = parseMovieScriptDialogue(callout);
+				if (dialogue) {
+					blocks.push(dialogue);
+				}
+			}
+
+			lineNumber = callout.endLine + 1;
+			continue;
+		}
+
+		const line = lines[lineNumber - 1];
+		if (line === undefined || line.trim().length === 0) {
+			lineNumber += 1;
+			continue;
+		}
+
+		const headingMatch = line.match(MARKDOWN_HEADING_REGEX);
+		if (headingMatch?.[1]) {
+			const sceneText = normalizeMovieScriptText(headingMatch[1]).toUpperCase();
+			if (sceneText.length > 0) {
+				blocks.push({
+					type: "scene",
+					line: lineNumber,
+					text: sceneText,
+				});
+			}
+			lineNumber += 1;
+			continue;
+		}
+
+		const actionLines: string[] = [line];
+		let cursor = lineNumber + 1;
+
+		while (cursor <= lines.length) {
+			if (calloutByStartLine.has(cursor)) {
+				break;
+			}
+
+			const nextLine = lines[cursor - 1];
+			if (nextLine === undefined || nextLine.trim().length === 0) {
+				break;
+			}
+			if (MARKDOWN_HEADING_REGEX.test(nextLine)) {
+				break;
+			}
+
+			actionLines.push(nextLine);
+			cursor += 1;
+		}
+
+		const actionText = normalizeMovieScriptText(actionLines.join(" "));
+		if (actionText.length > 0) {
+			blocks.push({
+				type: "action",
+				line: lineNumber,
+				text: actionText,
+			});
+		}
+
+		lineNumber = cursor;
+	}
+
+	if (blocks.length === 0) {
+		return null;
+	}
+
+	return {
+		type: "movieScript",
+		line: blocks[0]?.line ?? 1,
+		blocks,
+	};
+}
+
+function parseMovieScriptDialogue(block: ParsedCalloutBlock): MovieScriptDialogueBlock | null {
+	const nestedParentheticals = parseTopLevelCalloutBlocks(block.bodyLines.join("\n")).filter(
+		(nested) => nested.calloutType === "parenthetical"
+	);
+	const usedLines = new Set<number>();
+	const lines: MovieScriptDialogueLine[] = [];
+
+	for (const parentheticalBlock of nestedParentheticals) {
+		markLineRange(usedLines, parentheticalBlock.startLine, parentheticalBlock.endLine);
+	}
+
+	const parenthetical = nestedParentheticals
+		.map((nested) => normalizeMovieScriptText(nested.title ?? buildNormalizedBody(nested.bodyLines)))
+		.filter((value) => value.length > 0)
+		.join(" ");
+	const dialogueText = normalizeMovieScriptText(collectUnmarkedLines(block.bodyLines, usedLines).lines.join(" "));
+
+	if (dialogueText.length === 0 && parenthetical.length === 0) {
+		return null;
+	}
+
+	lines.push({
+		parenthetical: parenthetical.length > 0 ? parenthetical : null,
+		text: dialogueText,
+	});
+
+	const character = normalizeMovieScriptText(block.title ?? "Character").toUpperCase();
+
+	return {
+		type: "dialogue",
+		line: block.startLine,
+		character: character.length > 0 ? character : "CHARACTER",
+		lines,
+	};
+}
+
 function parseNestedBlocks(block: ParsedCalloutBlock): ParsedCalloutBlock[] {
 	return parseTopLevelCalloutBlocks(block.bodyLines.join("\n"));
 }
@@ -753,6 +1011,20 @@ function buildNormalizedBody(lines: string[]): string {
 
 function normalizeNbsp(value: string): string {
 	return value.replace(NBSP_REGEX, " ");
+}
+
+function lineNumberFromIndex(content: string, index: number): number {
+	let line = 1;
+	for (let cursor = 0; cursor < index; cursor += 1) {
+		if (content[cursor] === "\n") {
+			line += 1;
+		}
+	}
+	return line;
+}
+
+function normalizeMovieScriptText(value: string): string {
+	return stripInlineFormatting(normalizeNbsp(value).replace(/\s+/g, " ").trim());
 }
 
 function parseFirstMarkdownTable(

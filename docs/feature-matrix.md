@@ -56,6 +56,11 @@ This document maps Fancy A Story authoring patterns to Vault Binder canonical fe
 2. Batch B (P1): clue, full width image, grid, masonry, polaroid, tooltip, background image, banner, footer image, note accent, compact, bullet threading.
 3. Batch C (P2): autopsy custom sheet and future custom sheet templates.
 
+## Current status
+
+- Batch A parsing and XHTML preview rendering are now implemented in `supportedNodes.ts` and `renderSupportedNodes.ts`.
+- Batch B and C remain pending.
+
 ## Source references
 
 - `references/obsidian-fancy-a-story/docs/docs/callouts/*.md`
