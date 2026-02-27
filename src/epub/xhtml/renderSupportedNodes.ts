@@ -1,6 +1,9 @@
 import type {
 	CaptionedImageNode,
 	ConversationNode,
+	LetterNode,
+	PageBreakNode,
+	PoemNode,
 	QuotationNode,
 	SupportedNode,
 	TimelineNode,
@@ -26,6 +29,18 @@ function renderNode(node: SupportedNode): string {
 
 	if (node.type === "timeline") {
 		return renderTimelineNode(node);
+	}
+
+	if (node.type === "letter") {
+		return renderLetterNode(node);
+	}
+
+	if (node.type === "poem") {
+		return renderPoemNode(node);
+	}
+
+	if (node.type === "pageBreak") {
+		return renderPageBreakNode(node);
 	}
 
 	return "";
@@ -84,6 +99,38 @@ ${items}
 </section>`;
 }
 
+function renderLetterNode(node: LetterNode): string {
+	const title = node.title ? `<h3>${escapeHtml(node.title)}</h3>` : "";
+	const paragraphs = node.body
+		.split(/\r?\n/)
+		.map((line) => `<p>${escapeHtml(line)}</p>`)
+		.join("\n");
+
+	return `<section class="vb-letter" data-line="${node.line}">
+${title}
+${paragraphs}
+</section>`;
+}
+
+function renderPoemNode(node: PoemNode): string {
+	const title = node.title ? `<h3>${escapeHtml(node.title)}</h3>` : "";
+	const body = node.body
+		.split(/\r?\n/)
+		.map((line) => escapeHtml(line))
+		.join("<br/>");
+	const citation = node.citation ? `<cite>${escapeHtml(node.citation)}</cite>` : "";
+
+	return `<section class="vb-poem vb-poem-${escapeHtml(node.variant)}" data-line="${node.line}">
+${title}
+<p class="vb-poem-body">${body}</p>
+${citation}
+</section>`;
+}
+
+function renderPageBreakNode(node: PageBreakNode): string {
+	return `<hr class="vb-page-break vb-page-break-${escapeHtml(node.size)}" data-line="${node.line}" />`;
+}
+
 function buildXhtmlDocument(title: string, body: string): string {
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
@@ -108,6 +155,17 @@ body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin:
 .vb-timeline-entry + .vb-timeline-entry { margin-top: 0.6rem; }
 .vb-timeline-entry h4 { margin: 0 0 0.15rem 0; font-size: 1rem; }
 .vb-timeline-entry p { margin: 0; }
+.vb-letter { border: 1px solid #ddd; margin: 0 0 1rem 0; padding: 0.8rem; }
+.vb-letter h3 { margin: 0 0 0.5rem 0; }
+.vb-letter p { margin: 0 0 0.5rem 0; }
+.vb-poem { border: 1px dashed #bbb; margin: 0 0 1rem 0; padding: 0.8rem; text-align: center; }
+.vb-poem h3 { margin: 0 0 0.5rem 0; font-size: 1rem; }
+.vb-poem-body { margin: 0; white-space: normal; }
+.vb-poem cite { display: block; margin-top: 0.5rem; color: #555; }
+.vb-page-break { border: 0; border-top: 2px dotted #aaa; margin: 1.2rem 0; }
+.vb-page-break-thin { margin: 0.8rem 0; }
+.vb-page-break-large { margin: 1.8rem 0; }
+.vb-page-break-x-large { margin: 2.6rem 0; }
 </style>
 </head>
 <body>

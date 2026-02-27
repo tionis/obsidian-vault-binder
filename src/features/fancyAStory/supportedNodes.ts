@@ -42,11 +42,36 @@ export interface TimelineNode {
 	entries: TimelineEntry[];
 }
 
+export interface LetterNode {
+	type: "letter";
+	line: number;
+	title: string | null;
+	body: string;
+}
+
+export interface PoemNode {
+	type: "poem";
+	line: number;
+	variant: "default" | "frame" | "floral";
+	title: string | null;
+	body: string;
+	citation: string | null;
+}
+
+export interface PageBreakNode {
+	type: "pageBreak";
+	line: number;
+	size: "default" | "thin" | "large" | "x-large";
+}
+
 export type SupportedNode =
 	| CaptionedImageNode
 	| QuotationNode
 	| ConversationNode
-	| TimelineNode;
+	| TimelineNode
+	| LetterNode
+	| PoemNode
+	| PageBreakNode;
 
 const SUPPORTED_CALLOUT_TYPES = new Set([
 	"caption",
@@ -58,6 +83,9 @@ const SUPPORTED_CALLOUT_TYPES = new Set([
 	"conversation-outline",
 	"conversation-minimalist",
 	"timeline",
+	"letter",
+	"poem",
+	"page-break",
 ]);
 
 const IMAGE_EMBED_REGEX = /!\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/;
@@ -100,6 +128,21 @@ export function parseSupportedFancyStoryNodes(markdown: string): SupportedNode[]
 
 		if (block.calloutType === "timeline") {
 			nodes.push(parseTimelineNode(block));
+			continue;
+		}
+
+		if (block.calloutType === "letter") {
+			nodes.push(parseLetterNode(block));
+			continue;
+		}
+
+		if (block.calloutType === "poem") {
+			nodes.push(parsePoemNode(block));
+			continue;
+		}
+
+		if (block.calloutType === "page-break") {
+			nodes.push(parsePageBreakNode(block));
 		}
 	}
 
@@ -241,5 +284,65 @@ function parseTimelineNode(block: ParsedCalloutBlock): TimelineNode {
 		horizontal: block.metadata.includes("horizontal"),
 		numbered: block.metadata.includes("numbered"),
 		entries,
+	};
+}
+
+function parseLetterNode(block: ParsedCalloutBlock): LetterNode {
+	const body = block.bodyLines
+		.map((line) => line.trim())
+		.filter(Boolean)
+		.join("\n");
+
+	return {
+		type: "letter",
+		line: block.startLine,
+		title: block.title,
+		body,
+	};
+}
+
+function parsePoemNode(block: ParsedCalloutBlock): PoemNode {
+	const rawBody = block.bodyLines.join("\n");
+	const citationMatch = rawBody.match(CITE_TAG_REGEX);
+	const citation = citationMatch?.[1]?.trim() ?? null;
+	const body = rawBody
+		.replace(CITE_TAG_REGEX, "")
+		.split(/\r?\n/)
+		.map((line) => line.trimEnd())
+		.filter((line) => line.trim().length > 0)
+		.join("\n");
+
+	let variant: PoemNode["variant"] = "default";
+	if (block.metadata.includes("frame")) {
+		variant = "frame";
+	}
+	if (block.metadata.includes("floral")) {
+		variant = "floral";
+	}
+
+	return {
+		type: "poem",
+		line: block.startLine,
+		variant,
+		title: block.title,
+		body,
+		citation,
+	};
+}
+
+function parsePageBreakNode(block: ParsedCalloutBlock): PageBreakNode {
+	let size: PageBreakNode["size"] = "default";
+	if (block.metadata.includes("thin")) {
+		size = "thin";
+	} else if (block.metadata.includes("large")) {
+		size = "large";
+	} else if (block.metadata.includes("x-large")) {
+		size = "x-large";
+	}
+
+	return {
+		type: "pageBreak",
+		line: block.startLine,
+		size,
 	};
 }
