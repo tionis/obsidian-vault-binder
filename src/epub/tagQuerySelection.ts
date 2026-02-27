@@ -42,11 +42,17 @@ export function getMatchingFilesForTagQuery(
 export async function buildRenderableChapters(
 	plugin: VaultBinderPlugin,
 	files: TFile[]
-): Promise<{ chapters: EpubBookChapter[]; assets: EpubBookAsset[]; skipped: number }> {
+): Promise<{
+	chapters: EpubBookChapter[];
+	assets: EpubBookAsset[];
+	skipped: number;
+	unresolvedImageCount: number;
+}> {
 	const chapters: EpubBookChapter[] = [];
 	const parsedFiles: Array<{ file: TFile; markdown: string; nodes: SupportedNode[] }> = [];
 	const imageCollector = new EpubImageAssetCollector(plugin);
 	let skipped = 0;
+	let unresolvedImageCount = 0;
 
 	for (const file of files) {
 		const markdown = await plugin.app.vault.cachedRead(file);
@@ -79,7 +85,11 @@ export async function buildRenderableChapters(
 			continue;
 		}
 
-		const imageHrefByRef = await imageCollector.resolveImageRefsForNodes(file, nodes);
+		const { imageHrefByRef, unresolvedRefs } = await imageCollector.resolveImageRefsForNodes(
+			file,
+			nodes
+		);
+		unresolvedImageCount += unresolvedRefs.length;
 		chapters.push({
 			title: file.basename,
 			xhtml: renderSupportedNodesAsXhtml(nodes, file.basename, {
@@ -94,6 +104,7 @@ export async function buildRenderableChapters(
 		chapters,
 		assets: imageCollector.getAssets(),
 		skipped,
+		unresolvedImageCount,
 	};
 }
 

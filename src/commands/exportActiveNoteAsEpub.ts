@@ -11,7 +11,7 @@ export async function exportActiveNoteAsEpub(plugin: VaultBinderPlugin): Promise
 		return;
 	}
 
-	const { chapters, assets } = await buildRenderableChapters(plugin, [activeFile]);
+	const { chapters, assets, unresolvedImageCount } = await buildRenderableChapters(plugin, [activeFile]);
 	const chapter = chapters[0];
 	if (!chapter) {
 		new Notice("No renderable content found for epub export.");
@@ -31,7 +31,9 @@ export async function exportActiveNoteAsEpub(plugin: VaultBinderPlugin): Promise
 	const outputPath = await getNextAvailableOutputPath(plugin, activeFile, version);
 	await plugin.app.vault.adapter.writeBinary(outputPath, toArrayBuffer(epubBytes));
 	await commitExportVersion(plugin, versionKey, version);
-	new Notice(`EPUB exported (${versionLabel}): ${outputPath}`);
+	const unresolvedImageSuffix =
+		unresolvedImageCount > 0 ? ` (${unresolvedImageCount} unresolved images)` : "";
+	new Notice(`EPUB exported (${versionLabel}): ${outputPath}${unresolvedImageSuffix}`);
 }
 
 async function getNextAvailableOutputPath(

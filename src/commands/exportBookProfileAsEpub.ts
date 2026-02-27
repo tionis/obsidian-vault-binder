@@ -49,7 +49,10 @@ async function exportUsingProfile(
 	}
 
 	const sortedFiles = sortMarkdownFilesForExport(matchingFiles, profile.sortMode);
-	const { chapters, assets, skipped } = await buildRenderableChapters(plugin, sortedFiles);
+	const { chapters, assets, skipped, unresolvedImageCount } = await buildRenderableChapters(
+		plugin,
+		sortedFiles
+	);
 	if (chapters.length === 0) {
 		new Notice(`Matched ${matchingFiles.length} notes for "${profile.name}", but none contained renderable content.`);
 		return;
@@ -69,8 +72,10 @@ async function exportUsingProfile(
 	await commitExportVersion(plugin, versionKey, version);
 
 	const skippedSuffix = skipped > 0 ? ` (${skipped} skipped)` : "";
+	const unresolvedImageSuffix =
+		unresolvedImageCount > 0 ? ` (${unresolvedImageCount} unresolved images)` : "";
 	new Notice(
-		`EPUB exported from profile "${profile.name}" (v${version}): ${outputPath} [${chapters.length} chapters${skippedSuffix}]`
+		`EPUB exported from profile "${profile.name}" (v${version}): ${outputPath} [${chapters.length} chapters${skippedSuffix}${unresolvedImageSuffix}]`
 	);
 }
 

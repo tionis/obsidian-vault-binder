@@ -23,7 +23,10 @@ export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promi
 		matchingFiles,
 		plugin.settings.tagSelectionSortMode
 	);
-	const { chapters, assets, skipped } = await buildRenderableChapters(plugin, sortedFiles);
+	const { chapters, assets, skipped, unresolvedImageCount } = await buildRenderableChapters(
+		plugin,
+		sortedFiles
+	);
 
 	if (chapters.length === 0) {
 		new Notice(`Matched ${matchingFiles.length} notes, but none contained renderable content.`);
@@ -49,8 +52,10 @@ export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promi
 	await commitExportVersion(plugin, versionKey, version);
 
 	const skippedSuffix = skipped > 0 ? ` (${skipped} skipped)` : "";
+	const unresolvedImageSuffix =
+		unresolvedImageCount > 0 ? ` (${unresolvedImageCount} unresolved images)` : "";
 	new Notice(
-		`EPUB collection exported (v${version}): ${outputPath} [${chapters.length} chapters${skippedSuffix}]`
+		`EPUB collection exported (v${version}): ${outputPath} [${chapters.length} chapters${skippedSuffix}${unresolvedImageSuffix}]`
 	);
 }
 

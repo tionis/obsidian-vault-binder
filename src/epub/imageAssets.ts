@@ -29,17 +29,24 @@ export class EpubImageAssetCollector {
 	async resolveImageRefsForNodes(
 		sourceFile: TFile,
 		nodes: SupportedNode[]
-	): Promise<Map<string, string>> {
+	): Promise<{ imageHrefByRef: Map<string, string>; unresolvedRefs: string[] }> {
 		const imageHrefByRef = new Map<string, string>();
+		const unresolvedRefs: string[] = [];
 		const imageRefs = collectImageRefsFromSupportedNodes(nodes);
 
 		for (const imageRef of imageRefs) {
+			const normalizedRef = normalizeImageRefKey(imageRef);
 			try {
 				const href = await this.resolveImageRef(sourceFile, imageRef);
 				if (href) {
-					imageHrefByRef.set(normalizeImageRefKey(imageRef), href);
+					imageHrefByRef.set(normalizedRef, href);
+				} else if (normalizedRef) {
+					unresolvedRefs.push(normalizedRef);
 				}
 			} catch (error) {
+				if (normalizedRef) {
+					unresolvedRefs.push(normalizedRef);
+				}
 				console.error(
 					"[vault-binder] Failed to resolve image ref for EPUB export",
 					imageRef,
@@ -49,7 +56,10 @@ export class EpubImageAssetCollector {
 			}
 		}
 
-		return imageHrefByRef;
+		return {
+			imageHrefByRef,
+			unresolvedRefs: [...new Set(unresolvedRefs)],
+		};
 	}
 
 	getAssets(): EpubBookAsset[] {
