@@ -11,6 +11,30 @@ export async function exportBookProfileAsEpub(plugin: VaultBinderPlugin): Promis
 		return;
 	}
 
+	await exportUsingProfile(plugin, profile);
+}
+
+export async function exportDefaultBookProfileAsEpub(plugin: VaultBinderPlugin): Promise<void> {
+	const profile = plugin.settings.exportProfiles.find(
+		(entry) => entry.id === plugin.settings.defaultExportProfileId
+	);
+	if (!profile) {
+		new Notice("Default export profile is not configured.");
+		return;
+	}
+
+	await exportUsingProfile(plugin, profile);
+}
+
+async function exportUsingProfile(
+	plugin: VaultBinderPlugin,
+	profile: EpubExportProfile
+): Promise<void> {
+	if (profile.name.trim().length === 0) {
+		new Notice(`Profile "${profile.id}" has no name.`);
+		return;
+	}
+
 	const queryTags = parseTagQuery(profile.tagQuery);
 	if (queryTags.length === 0) {
 		new Notice(`Profile "${profile.name}" has no valid tags.`);

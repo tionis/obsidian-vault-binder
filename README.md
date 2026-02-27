@@ -34,6 +34,7 @@ Each profile includes:
 - Optional output folder (vault-relative)
 
 Use the command **Export book profile as epub** to select and export a profile.
+Use **Export default book profile as epub** for one-click export of the configured default profile.
 
 ## Supported rendering (in progress)
 

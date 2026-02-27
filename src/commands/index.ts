@@ -1,7 +1,10 @@
 import type VaultBinderPlugin from "../main";
 import { analyzeFancyStoryFeatures } from "./analyzeFancyStoryFeatures";
 import { exportActiveNoteAsEpub } from "./exportActiveNoteAsEpub";
-import { exportBookProfileAsEpub } from "./exportBookProfileAsEpub";
+import {
+	exportBookProfileAsEpub,
+	exportDefaultBookProfileAsEpub,
+} from "./exportBookProfileAsEpub";
 import { exportTagSelectionAsEpub } from "./exportTagSelectionAsEpub";
 import { previewSupportedXhtml } from "./previewSupportedXhtml";
 
@@ -43,6 +46,12 @@ export function registerCommands(plugin: VaultBinderPlugin): void {
 			id: "export-book-profile-as-epub",
 			name: "Export book profile as epub",
 			callback: async () => exportBookProfileAsEpub(plugin),
+		});
+
+		plugin.addCommand({
+			id: "export-default-book-profile-as-epub",
+			name: "Export default book profile as epub",
+			callback: async () => exportDefaultBookProfileAsEpub(plugin),
 		});
 	}
 }

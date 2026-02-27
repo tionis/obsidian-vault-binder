@@ -18,6 +18,7 @@ export interface VaultBinderSettings {
 	tagSelectionQuery: string;
 	tagSelectionRequireAll: boolean;
 	exportProfiles: EpubExportProfile[];
+	defaultExportProfileId: string;
 	exportVersionByKey: Record<string, number>;
 }
 
@@ -30,15 +31,24 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	tagSelectionQuery: "#lorebook",
 	tagSelectionRequireAll: false,
 	exportProfiles: [createDefaultExportProfile("#lorebook")],
+	defaultExportProfileId: "default-profile",
 	exportVersionByKey: {},
 };
 
 export function ensureExportProfiles(settings: VaultBinderSettings): void {
 	if (settings.exportProfiles.length > 0) {
+		const hasDefault = settings.exportProfiles.some(
+			(profile) => profile.id === settings.defaultExportProfileId
+		);
+		if (!hasDefault) {
+			settings.defaultExportProfileId = settings.exportProfiles[0]?.id ?? "default-profile";
+		}
 		return;
 	}
 
-	settings.exportProfiles = [createDefaultExportProfile(settings.tagSelectionQuery)];
+	const defaultProfile = createDefaultExportProfile(settings.tagSelectionQuery);
+	settings.exportProfiles = [defaultProfile];
+	settings.defaultExportProfileId = defaultProfile.id;
 }
 
 function createDefaultExportProfile(tagQuery: string): EpubExportProfile {
@@ -171,6 +181,23 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
+			.setName("Default export profile")
+			.setDesc("Used by the one-click default profile export command.")
+			.addDropdown((dropdown) => {
+				for (const profile of this.plugin.settings.exportProfiles) {
+					const label = profile.name.trim().length > 0 ? profile.name : profile.id;
+					dropdown.addOption(profile.id, label);
+				}
+
+				dropdown
+					.setValue(this.plugin.settings.defaultExportProfileId)
+					.onChange(async (value) => {
+						this.plugin.settings.defaultExportProfileId = value;
+						await this.plugin.saveSettings();
+					});
+			});
+
+		new Setting(containerEl)
 			.setName("Export profiles")
 			.setHeading()
 			.setDesc(
@@ -238,10 +265,10 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 						.setButtonText("Delete profile")
 						.setWarning()
 						.onClick(async () => {
-							this.plugin.settings.exportProfiles = this.plugin.settings.exportProfiles.filter(
-								(entry) => entry.id !== profile.id
-							);
-							ensureExportProfiles(this.plugin.settings);
+								this.plugin.settings.exportProfiles = this.plugin.settings.exportProfiles.filter(
+									(entry) => entry.id !== profile.id
+								);
+								ensureExportProfiles(this.plugin.settings);
 							await this.plugin.saveSettings();
 							this.display();
 						})
@@ -259,6 +286,7 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 						requireAllTags: false,
 						outputFolder: "",
 					});
+					ensureExportProfiles(this.plugin.settings);
 					await this.plugin.saveSettings();
 					this.display();
 				})
