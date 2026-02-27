@@ -51,9 +51,7 @@ async function exportUsingProfile(
 	const sortedFiles = sortMarkdownFilesForExport(matchingFiles, profile.sortMode);
 	const { chapters, assets, skipped } = await buildRenderableChapters(plugin, sortedFiles);
 	if (chapters.length === 0) {
-		new Notice(
-			`Matched ${matchingFiles.length} notes for "${profile.name}", but none contained currently supported renderable blocks.`
-		);
+		new Notice(`Matched ${matchingFiles.length} notes for "${profile.name}", but none contained renderable content.`);
 		return;
 	}
 

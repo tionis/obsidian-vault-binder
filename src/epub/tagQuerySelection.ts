@@ -5,6 +5,7 @@ import {
 	type SupportedNode,
 } from "../features/fancyAStory/supportedNodes";
 import { renderSupportedNodesAsXhtml } from "./xhtml/renderSupportedNodes";
+import { renderPlainMarkdownFallbackAsXhtml } from "./xhtml/renderPlainMarkdownFallback";
 import type { EpubBookAsset, EpubBookChapter } from "./buildEpubBook";
 import { EpubImageAssetCollector } from "./imageAssets";
 
@@ -43,19 +44,19 @@ export async function buildRenderableChapters(
 	files: TFile[]
 ): Promise<{ chapters: EpubBookChapter[]; assets: EpubBookAsset[]; skipped: number }> {
 	const chapters: EpubBookChapter[] = [];
-	const parsedFiles: Array<{ file: TFile; nodes: SupportedNode[] }> = [];
+	const parsedFiles: Array<{ file: TFile; markdown: string; nodes: SupportedNode[] }> = [];
 	const imageCollector = new EpubImageAssetCollector(plugin);
 	let skipped = 0;
 
 	for (const file of files) {
 		const markdown = await plugin.app.vault.cachedRead(file);
 		const nodes = parseSupportedFancyStoryNodes(markdown);
-		if (nodes.length === 0) {
+		if (nodes.length === 0 && markdown.trim().length === 0) {
 			skipped += 1;
 			continue;
 		}
 
-		parsedFiles.push({ file, nodes });
+		parsedFiles.push({ file, markdown, nodes });
 	}
 
 	const chapterHrefByPath = new Map<string, string>();
@@ -69,7 +70,15 @@ export async function buildRenderableChapters(
 	}
 
 	for (const parsed of parsedFiles) {
-		const { file, nodes } = parsed;
+		const { file, markdown, nodes } = parsed;
+		if (nodes.length === 0) {
+			chapters.push({
+				title: file.basename,
+				xhtml: renderPlainMarkdownFallbackAsXhtml(markdown, file.basename),
+			});
+			continue;
+		}
+
 		const imageHrefByRef = await imageCollector.resolveImageRefsForNodes(file, nodes);
 		chapters.push({
 			title: file.basename,

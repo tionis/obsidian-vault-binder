@@ -14,7 +14,7 @@ export async function exportActiveNoteAsEpub(plugin: VaultBinderPlugin): Promise
 	const { chapters, assets } = await buildRenderableChapters(plugin, [activeFile]);
 	const chapter = chapters[0];
 	if (!chapter) {
-		new Notice("No supported blocks found for epub export.");
+		new Notice("No renderable content found for epub export.");
 		return;
 	}
 

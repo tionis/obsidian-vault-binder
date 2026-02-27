@@ -26,9 +26,7 @@ export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promi
 	const { chapters, assets, skipped } = await buildRenderableChapters(plugin, sortedFiles);
 
 	if (chapters.length === 0) {
-		new Notice(
-			`Matched ${matchingFiles.length} notes, but none contained currently supported renderable blocks.`
-		);
+		new Notice(`Matched ${matchingFiles.length} notes, but none contained renderable content.`);
 		return;
 	}
 
