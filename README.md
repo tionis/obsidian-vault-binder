@@ -8,7 +8,8 @@ Obsidian community plugin to compile wiki-style notes into EPUB ebooks.
 - Preview supported blocks as EPUB-safe XHTML.
 - Export the active note as a single-chapter EPUB.
 - Export a tag-selected collection as a multi-chapter EPUB.
-- Auto-increment export versions per note/query (`v1`, `v2`, ...).
+- Export a configured profile (name + tag query + match mode + output folder) as a multi-chapter EPUB.
+- Auto-increment export versions per note/query/profile (`v1`, `v2`, ...).
 
 ## Selection query export
 
@@ -20,6 +21,19 @@ Collection export is configured in plugin settings:
 - `Require all tags for selection`:
   - Off: notes with any query tag are included.
   - On: notes must contain every query tag.
+
+## Profile export
+
+Profiles are configured in plugin settings under **Export profiles**.
+
+Each profile includes:
+
+- Name (used in book title and file name)
+- Tag query
+- Match mode (all tags vs any tag)
+- Optional output folder (vault-relative)
+
+Use the command **Export book profile as epub** to select and export a profile.
 
 ## Supported rendering (in progress)
 

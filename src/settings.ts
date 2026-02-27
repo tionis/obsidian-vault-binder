@@ -1,13 +1,23 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 import VaultBinderPlugin from "./main";
 
+export interface EpubExportProfile {
+	id: string;
+	name: string;
+	tagQuery: string;
+	requireAllTags: boolean;
+	outputFolder: string;
+}
+
 export interface VaultBinderSettings {
 	enableFancyStoryAnalyzer: boolean;
 	enableXhtmlPreviewCommand: boolean;
 	enableEpubExportCommand: boolean;
 	enableTagSelectionEpubExportCommand: boolean;
+	enableProfileEpubExportCommand: boolean;
 	tagSelectionQuery: string;
 	tagSelectionRequireAll: boolean;
+	exportProfiles: EpubExportProfile[];
 	exportVersionByKey: Record<string, number>;
 }
 
@@ -16,10 +26,37 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	enableXhtmlPreviewCommand: true,
 	enableEpubExportCommand: true,
 	enableTagSelectionEpubExportCommand: true,
+	enableProfileEpubExportCommand: true,
 	tagSelectionQuery: "#lorebook",
 	tagSelectionRequireAll: false,
+	exportProfiles: [createDefaultExportProfile("#lorebook")],
 	exportVersionByKey: {},
 };
+
+export function ensureExportProfiles(settings: VaultBinderSettings): void {
+	if (settings.exportProfiles.length > 0) {
+		return;
+	}
+
+	settings.exportProfiles = [createDefaultExportProfile(settings.tagSelectionQuery)];
+}
+
+function createDefaultExportProfile(tagQuery: string): EpubExportProfile {
+	return {
+		id: "default-profile",
+		name: "Default collection",
+		tagQuery: tagQuery.trim().length > 0 ? tagQuery : "#lorebook",
+		requireAllTags: false,
+		outputFolder: "",
+	};
+}
+
+function createExportProfileId(): string {
+	if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+		return crypto.randomUUID();
+	}
+	return `profile-${Date.now()}`;
+}
 
 export class VaultBinderSettingTab extends PluginSettingTab {
 	plugin: VaultBinderPlugin;
@@ -32,6 +69,7 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
+		ensureExportProfiles(this.plugin.settings);
 
 		new Setting(containerEl)
 			.setName("Enable fancy a story analyzer command")
@@ -116,6 +154,114 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 						this.plugin.settings.tagSelectionRequireAll = value;
 						await this.plugin.saveSettings();
 					})
+			);
+
+		new Setting(containerEl)
+			.setName("Enable profile epub export command")
+			.setDesc(
+				"Adds a command that lets you pick a configured export profile and build an epub."
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.enableProfileEpubExportCommand)
+					.onChange(async (value) => {
+						this.plugin.settings.enableProfileEpubExportCommand = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Export profiles")
+			.setHeading()
+			.setDesc(
+				"Profiles define query, matching mode, and output folder for reusable collection exports."
+			);
+
+		this.plugin.settings.exportProfiles.forEach((profile, index) => {
+			const profileContainer = containerEl.createDiv();
+			new Setting(profileContainer).setName(`Profile ${index + 1}`).setHeading();
+
+			new Setting(profileContainer)
+				.setName("Name")
+				.addText((text) =>
+					text
+						.setPlaceholder("Campaign lorebook")
+						.setValue(profile.name)
+						.onChange(async (value) => {
+							profile.name = value.trim();
+							await this.plugin.saveSettings();
+						})
+				);
+
+			new Setting(profileContainer)
+				.setName("Tag query")
+				.setDesc("Comma or space-separated tags.")
+				.addText((text) =>
+					text
+						.setPlaceholder("#lorebook #campaign")
+						.setValue(profile.tagQuery)
+						.onChange(async (value) => {
+							profile.tagQuery = value.trim();
+							await this.plugin.saveSettings();
+						})
+				);
+
+			new Setting(profileContainer)
+				.setName("Require all tags")
+				.addToggle((toggle) =>
+					toggle
+						.setValue(profile.requireAllTags)
+						.onChange(async (value) => {
+							profile.requireAllTags = value;
+							await this.plugin.saveSettings();
+						})
+				);
+
+			new Setting(profileContainer)
+				.setName("Output folder")
+				.setDesc("Optional vault-relative folder for epub output.")
+				.addText((text) =>
+					text
+						.setPlaceholder("Exports folder")
+						.setValue(profile.outputFolder)
+						.onChange(async (value) => {
+							profile.outputFolder = value.trim();
+							await this.plugin.saveSettings();
+						})
+				);
+
+			new Setting(profileContainer)
+				.setName("Delete profile")
+				.setDesc("Remove this profile.")
+				.addButton((button) =>
+					button
+						.setButtonText("Delete profile")
+						.setWarning()
+						.onClick(async () => {
+							this.plugin.settings.exportProfiles = this.plugin.settings.exportProfiles.filter(
+								(entry) => entry.id !== profile.id
+							);
+							ensureExportProfiles(this.plugin.settings);
+							await this.plugin.saveSettings();
+							this.display();
+						})
+				);
+		});
+
+		new Setting(containerEl)
+			.setName("Add export profile")
+			.addButton((button) =>
+				button.setButtonText("Add profile").onClick(async () => {
+					this.plugin.settings.exportProfiles.push({
+						id: createExportProfileId(),
+						name: "New profile",
+						tagQuery: "#lorebook",
+						requireAllTags: false,
+						outputFolder: "",
+					});
+					await this.plugin.saveSettings();
+					this.display();
+				})
 			);
 	}
 }

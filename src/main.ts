@@ -2,6 +2,7 @@ import { Plugin } from "obsidian";
 import { registerCommands } from "./commands";
 import {
 	DEFAULT_SETTINGS,
+	ensureExportProfiles,
 	type VaultBinderSettings,
 	VaultBinderSettingTab,
 } from "./settings";
@@ -21,6 +22,7 @@ export default class VaultBinderPlugin extends Plugin {
 			DEFAULT_SETTINGS,
 			(await this.loadData()) as Partial<VaultBinderSettings>
 		);
+		ensureExportProfiles(this.settings);
 	}
 
 	async saveSettings() {
