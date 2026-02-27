@@ -103,6 +103,48 @@ export interface AnnotatedImageNode {
 	body: string;
 }
 
+export interface GridTextItem {
+	type: "text";
+	span: number;
+	text: string;
+}
+
+export interface GridImageItem {
+	type: "image";
+	span: number;
+	imageRef: string;
+}
+
+export interface GridCalloutItem {
+	type: "callout";
+	span: number;
+	calloutType: string;
+	title: string | null;
+	body: string;
+}
+
+export type GridItem = GridTextItem | GridImageItem | GridCalloutItem;
+
+export interface GridNode {
+	type: "grid";
+	line: number;
+	columns: number;
+	items: GridItem[];
+}
+
+export interface MasonryItem {
+	imageRef: string;
+	linkTarget: string | null;
+}
+
+export interface MasonryNode {
+	type: "masonry";
+	line: number;
+	horizontal: boolean;
+	columnCount: number | null;
+	items: MasonryItem[];
+}
+
 export interface AsideNode {
 	type: "aside";
 	line: number;
@@ -226,6 +268,8 @@ export type SupportedNode =
 	| HeroImageNode
 	| PolaroidNode
 	| AnnotatedImageNode
+	| GridNode
+	| MasonryNode
 	| AsideNode
 	| MovieScriptNode
 	| DataHeaderNode
@@ -256,6 +300,8 @@ const SUPPORTED_CALLOUT_TYPES = new Set([
 	"fwpi-jol",
 	"polaroid",
 	"tooltip",
+	"grid",
+	"masonry",
 	"letter",
 	"poem",
 	"page-break",
@@ -270,6 +316,7 @@ const HERO_IMAGE_CALLOUT_TYPES = new Set([
 ]);
 
 const IMAGE_EMBED_REGEX = /!\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/;
+const LINKED_IMAGE_EMBED_REGEX = /^\[!\[\[([^\]|]+)(?:\|([^\]]+))?\]\]\]\(([^)]+)\)\s*$/;
 const CITE_TAG_REGEX = /<cite>([\s\S]*?)<\/cite>/i;
 const NESTED_CALLOUT_REGEX = /^\s*>\s*\[!([^\]|]+)(?:\|([^\]]+))?\](?:[+-])?(?:\s+(.*))?\s*$/i;
 const SPEAKER_LINE_REGEX = /^\s*\*\*(.+?)\*\*\s*$/;
@@ -358,6 +405,16 @@ export function parseSupportedFancyStoryNodes(markdown: string): SupportedNode[]
 
 		if (block.calloutType === "tooltip") {
 			nodes.push(parseAnnotatedImageNode(block));
+			continue;
+		}
+
+		if (block.calloutType === "grid") {
+			nodes.push(parseGridNode(block));
+			continue;
+		}
+
+		if (block.calloutType === "masonry") {
+			nodes.push(parseMasonryNode(block));
 			continue;
 		}
 
@@ -673,6 +730,89 @@ function parseAnnotatedImageNode(block: ParsedCalloutBlock): AnnotatedImageNode 
 		tooltip: normalizeTitleText(block.title),
 		imageRef: image?.embed.ref ?? null,
 		body: buildNormalizedBody(collectUnmarkedLines(block.bodyLines, usedLines).lines),
+	};
+}
+
+function parseGridNode(block: ParsedCalloutBlock): GridNode {
+	const columns = parseColumnMetadata(block.metadata, 3, 2, 6);
+	const nestedBlocks = parseTopLevelCalloutBlocks(block.bodyLines.join("\n")).sort(
+		(left, right) => left.startLine - right.startLine
+	);
+	const usedLines = new Set<number>();
+	const positionedItems: Array<{ line: number; item: GridItem }> = [];
+
+	for (const nested of nestedBlocks) {
+		markLineRange(usedLines, nested.startLine, nested.endLine);
+		positionedItems.push({
+			line: nested.startLine,
+			item: {
+				type: "callout",
+				span: parseSpanMetadata(nested.metadata),
+				calloutType: nested.calloutType,
+				title: normalizeTitleText(nested.title),
+				body: buildNormalizedBody(nested.bodyLines),
+			},
+		});
+	}
+
+	const remaining = collectUnmarkedLines(block.bodyLines, usedLines);
+	for (const segment of splitLineSegments(remaining.lines, remaining.indexes)) {
+		if (segment.lines.length === 1) {
+			const image = parseImageEmbed(segment.lines[0] ?? "");
+			if (image) {
+				positionedItems.push({
+					line: segment.firstLine + 1,
+					item: {
+						type: "image",
+						span: 1,
+						imageRef: image.ref,
+					},
+				});
+				continue;
+			}
+		}
+
+		const text = buildNormalizedBody(segment.lines);
+		if (text.length === 0) {
+			continue;
+		}
+
+		positionedItems.push({
+			line: segment.firstLine + 1,
+			item: {
+				type: "text",
+				span: 1,
+				text,
+			},
+		});
+	}
+
+	positionedItems.sort((left, right) => left.line - right.line);
+
+	return {
+		type: "grid",
+		line: block.startLine,
+		columns,
+		items: positionedItems.map((entry) => entry.item),
+	};
+}
+
+function parseMasonryNode(block: ParsedCalloutBlock): MasonryNode {
+	const items: MasonryItem[] = [];
+
+	for (const line of block.bodyLines) {
+		const parsed = parseMasonryImageItem(line);
+		if (parsed) {
+			items.push(parsed);
+		}
+	}
+
+	return {
+		type: "masonry",
+		line: block.startLine,
+		horizontal: block.metadata.includes("horizontal"),
+		columnCount: parseColumnMetadata(block.metadata, null, 2, 9),
+		items,
 	};
 }
 
@@ -1078,6 +1218,124 @@ function parseMovieScriptDialogue(block: ParsedCalloutBlock): MovieScriptDialogu
 		character: character.length > 0 ? character : "CHARACTER",
 		lines,
 	};
+}
+
+function parseColumnMetadata(
+	metadata: string[],
+	fallback: number,
+	min: number,
+	max: number
+): number;
+function parseColumnMetadata(
+	metadata: string[],
+	fallback: null,
+	min: number,
+	max: number
+): number | null;
+function parseColumnMetadata(
+	metadata: string[],
+	fallback: number | null,
+	min: number,
+	max: number
+): number | null {
+	const token = metadata.find((value) => /^col-\d+$/.test(value));
+	if (!token) {
+		return fallback;
+	}
+
+	const value = Number.parseInt(token.slice(4), 10);
+	if (Number.isNaN(value)) {
+		return fallback;
+	}
+
+	return Math.max(min, Math.min(max, value));
+}
+
+function parseSpanMetadata(metadata: string[]): number {
+	const token = metadata.find((value) => /^span-\d+$/.test(value));
+	if (!token) {
+		return 1;
+	}
+
+	const value = Number.parseInt(token.slice(5), 10);
+	if (Number.isNaN(value)) {
+		return 1;
+	}
+
+	return Math.max(1, Math.min(6, value));
+}
+
+function splitLineSegments(
+	lines: string[],
+	indexes: number[]
+): Array<{ lines: string[]; firstLine: number }> {
+	const segments: Array<{ lines: string[]; firstLine: number }> = [];
+	let currentLines: string[] = [];
+	let firstLine = -1;
+
+	const flush = (): void => {
+		if (currentLines.length === 0 || firstLine < 0) {
+			currentLines = [];
+			firstLine = -1;
+			return;
+		}
+
+		segments.push({
+			lines: [...currentLines],
+			firstLine,
+		});
+		currentLines = [];
+		firstLine = -1;
+	};
+
+	for (let index = 0; index < lines.length; index += 1) {
+		const line = lines[index];
+		const originalIndex = indexes[index];
+		if (line === undefined || originalIndex === undefined) {
+			continue;
+		}
+
+		if (line.trim().length === 0) {
+			flush();
+			continue;
+		}
+
+		if (currentLines.length === 0) {
+			firstLine = originalIndex;
+		}
+		currentLines.push(line);
+	}
+
+	flush();
+	return segments;
+}
+
+function parseMasonryImageItem(line: string): MasonryItem | null {
+	const linkedMatch = line.trim().match(LINKED_IMAGE_EMBED_REGEX);
+	if (linkedMatch?.[1] && linkedMatch[3]) {
+		return {
+			imageRef: linkedMatch[1].trim(),
+			linkTarget: normalizeLinkTarget(linkedMatch[3]),
+		};
+	}
+
+	const image = parseImageEmbed(line);
+	if (!image) {
+		return null;
+	}
+
+	return {
+		imageRef: image.ref,
+		linkTarget: null,
+	};
+}
+
+function normalizeLinkTarget(value: string): string {
+	const trimmed = value.trim();
+	if (trimmed.startsWith("<") && trimmed.endsWith(">") && trimmed.length > 2) {
+		return trimmed.slice(1, -1).trim();
+	}
+	return trimmed;
 }
 
 function parseNestedBlocks(block: ParsedCalloutBlock): ParsedCalloutBlock[] {

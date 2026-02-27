@@ -7,10 +7,12 @@ import type {
 	DataHeaderNode,
 	EmailNode,
 	FamilyTreeNode,
+	GridNode,
 	HeroImageNode,
 	InfoboxNode,
 	LetterNode,
 	MarkdownTable,
+	MasonryNode,
 	MovieScriptBlock,
 	MovieScriptNode,
 	PageBreakNode,
@@ -69,6 +71,14 @@ function renderNode(node: SupportedNode): string {
 
 	if (node.type === "annotatedImage") {
 		return renderAnnotatedImageNode(node);
+	}
+
+	if (node.type === "grid") {
+		return renderGridNode(node);
+	}
+
+	if (node.type === "masonry") {
+		return renderMasonryNode(node);
 	}
 
 	if (node.type === "aside") {
@@ -240,6 +250,59 @@ ${imageRef}
 ${tooltip}
 ${body}
 </figure>`;
+}
+
+function renderGridNode(node: GridNode): string {
+	const items = node.items
+		.map((item) => {
+			if (item.type === "text") {
+				return `<div class="vb-grid-item vb-grid-span-${item.span}">
+${renderParagraphs(item.text)}
+</div>`;
+			}
+
+			if (item.type === "image") {
+				return `<div class="vb-grid-item vb-grid-span-${item.span}">
+<p class="vb-image-ref">Image reference: ${escapeHtml(item.imageRef)}</p>
+</div>`;
+			}
+
+			const title = item.title ? `<h4>${escapeHtml(item.title)}</h4>` : "";
+			const body = renderParagraphs(item.body);
+			return `<div class="vb-grid-item vb-grid-callout vb-grid-span-${item.span}">
+<p class="vb-grid-callout-type">${escapeHtml(item.calloutType)}</p>
+${title}
+${body}
+</div>`;
+		})
+		.join("\n");
+
+	return `<section class="vb-grid vb-grid-cols-${node.columns}" data-line="${node.line}">
+${items}
+</section>`;
+}
+
+function renderMasonryNode(node: MasonryNode): string {
+	const items = node.items
+		.map((item) => {
+			const link = item.linkTarget ? `<p class="vb-masonry-link">Link: ${escapeHtml(item.linkTarget)}</p>` : "";
+			return `<figure class="vb-masonry-item">
+<p class="vb-image-ref">Image reference: ${escapeHtml(item.imageRef)}</p>
+${link}
+</figure>`;
+		})
+		.join("\n");
+	const classes = [
+		"vb-masonry",
+		node.horizontal ? "vb-masonry-horizontal" : "vb-masonry-vertical",
+		node.columnCount ? `vb-masonry-cols-${node.columnCount}` : "",
+	]
+		.filter(Boolean)
+		.join(" ");
+
+	return `<section class="${classes}" data-line="${node.line}">
+${items}
+</section>`;
 }
 
 function renderAsideNode(node: AsideNode): string {
@@ -475,6 +538,32 @@ body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin:
 .vb-polaroid-right, .vb-polaroid-float-right { margin-left: auto; }
 .vb-tooltip { border: 1px solid #ccd2d8; margin: 0 0 1rem 0; padding: 0.6rem; position: relative; }
 .vb-tooltip-text { background: #f7fbff; border: 1px solid #ccd2d8; font-size: 0.9rem; margin-top: 0.35rem; padding: 0.2rem 0.35rem; }
+.vb-grid { display: grid; gap: 0.6rem; margin: 0 0 1rem 0; }
+.vb-grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vb-grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.vb-grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.vb-grid-cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.vb-grid-cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.vb-grid-item { border: 1px solid #d4d8de; min-width: 0; padding: 0.45rem; }
+.vb-grid-callout-type { color: #5f6872; font-size: 0.82rem; font-weight: 700; margin: 0 0 0.2rem 0; text-transform: uppercase; }
+.vb-grid-span-2 { grid-column: span 2; }
+.vb-grid-span-3 { grid-column: span 3; }
+.vb-grid-span-4 { grid-column: span 4; }
+.vb-grid-span-5 { grid-column: span 5; }
+.vb-grid-span-6 { grid-column: span 6; }
+.vb-masonry { display: grid; gap: 0.5rem; margin: 0 0 1rem 0; }
+.vb-masonry-vertical { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.vb-masonry-horizontal { grid-auto-flow: column; grid-auto-columns: minmax(12rem, 1fr); overflow-x: auto; }
+.vb-masonry-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vb-masonry-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.vb-masonry-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.vb-masonry-cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.vb-masonry-cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.vb-masonry-cols-7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.vb-masonry-cols-8 { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.vb-masonry-cols-9 { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+.vb-masonry-item { border: 1px solid #ccd2d9; margin: 0; padding: 0.45rem; }
+.vb-masonry-link { color: #4f5963; font-size: 0.85rem; margin: 0.25rem 0 0 0; }
 .vb-aside { border: 1px solid #c1c8cf; margin: 0 0 1rem 0; max-width: 16rem; padding: 0.6rem; }
 .vb-aside p { margin: 0; }
 .vb-aside-left { margin-right: auto; }
