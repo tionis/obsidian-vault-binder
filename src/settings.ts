@@ -7,6 +7,7 @@ export interface VaultBinderSettings {
 	enableEpubExportCommand: boolean;
 	enableTagSelectionEpubExportCommand: boolean;
 	tagSelectionQuery: string;
+	exportVersionByKey: Record<string, number>;
 }
 
 export const DEFAULT_SETTINGS: VaultBinderSettings = {
@@ -15,6 +16,7 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	enableEpubExportCommand: true,
 	enableTagSelectionEpubExportCommand: true,
 	tagSelectionQuery: "#lorebook",
+	exportVersionByKey: {},
 };
 
 export class VaultBinderSettingTab extends PluginSettingTab {

@@ -3,6 +3,7 @@ import type VaultBinderPlugin from "../main";
 import { parseSupportedFancyStoryNodes } from "../features/fancyAStory/supportedNodes";
 import { renderSupportedNodesAsXhtml } from "../epub/xhtml/renderSupportedNodes";
 import { buildEpubBook } from "../epub/buildEpubBook";
+import { commitExportVersion, getPendingExportVersion } from "../epub/exportVersioning";
 
 export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promise<void> {
 	const queryTags = parseTagQuery(plugin.settings.tagSelectionQuery);
@@ -44,17 +45,22 @@ export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promi
 		return;
 	}
 
-	const collectionTitle = buildCollectionTitle(queryTags);
+	const versionKey = `query:${queryTags.slice().sort().join(",")}`;
+	const version = getPendingExportVersion(plugin, versionKey);
+	const collectionTitle = buildCollectionTitle(queryTags, version);
 	const epubBytes = buildEpubBook({
 		title: collectionTitle,
 		chapters,
 	});
 
-	const outputPath = await getNextAvailableCollectionPath(plugin, queryTags);
+	const outputPath = await getNextAvailableCollectionPath(plugin, queryTags, version);
 	await plugin.app.vault.adapter.writeBinary(outputPath, toArrayBuffer(epubBytes));
+	await commitExportVersion(plugin, versionKey, version);
 
 	const skippedSuffix = skipped > 0 ? ` (${skipped} skipped)` : "";
-	new Notice(`EPUB collection exported: ${outputPath} [${chapters.length} chapters${skippedSuffix}]`);
+	new Notice(
+		`EPUB collection exported (v${version}): ${outputPath} [${chapters.length} chapters${skippedSuffix}]`
+	);
 }
 
 function parseTagQuery(rawQuery: string): string[] {
@@ -109,20 +115,21 @@ function collectTags(cache: CachedMetadata | null): Set<string> {
 	return tags;
 }
 
-function buildCollectionTitle(queryTags: string[]): string {
-	return `Vault Binder Collection (${queryTags.join(", ")})`;
+function buildCollectionTitle(queryTags: string[], version: number): string {
+	return `Vault Binder Collection (${queryTags.join(", ")}) v${version}`;
 }
 
 async function getNextAvailableCollectionPath(
 	plugin: VaultBinderPlugin,
-	queryTags: string[]
+	queryTags: string[],
+	version: number
 ): Promise<string> {
 	const queryLabel = queryTags
 		.map((tag) => tag.replace(/^#/, ""))
 		.join("-");
 	const baseName = sanitizeFileName(queryLabel.length > 0 ? queryLabel : "collection");
 	const prefix = normalizePath(`vault-binder-${baseName}`);
-	const preferredPath = `${prefix}.epub`;
+	const preferredPath = `${prefix}-v${version}.epub`;
 
 	if (!(await plugin.app.vault.adapter.exists(preferredPath))) {
 		return preferredPath;

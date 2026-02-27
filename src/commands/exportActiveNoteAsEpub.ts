@@ -3,6 +3,7 @@ import type VaultBinderPlugin from "../main";
 import { parseSupportedFancyStoryNodes } from "../features/fancyAStory/supportedNodes";
 import { renderSupportedNodesAsXhtml } from "../epub/xhtml/renderSupportedNodes";
 import { buildSingleChapterEpub } from "../epub/buildSingleChapterEpub";
+import { commitExportVersion, getPendingExportVersion } from "../epub/exportVersioning";
 
 export async function exportActiveNoteAsEpub(plugin: VaultBinderPlugin): Promise<void> {
 	const activeFile = plugin.app.workspace.getActiveFile();
@@ -19,25 +20,30 @@ export async function exportActiveNoteAsEpub(plugin: VaultBinderPlugin): Promise
 	}
 
 	const chapterXhtml = renderSupportedNodesAsXhtml(nodes, activeFile.basename);
+	const versionKey = `note:${activeFile.path}`;
+	const version = getPendingExportVersion(plugin, versionKey);
+	const versionLabel = `v${version}`;
 	const epubBytes = buildSingleChapterEpub({
-		title: activeFile.basename,
+		title: `${activeFile.basename} ${versionLabel}`,
 		chapterTitle: activeFile.basename,
 		chapterXhtml,
 	});
 
-	const outputPath = await getNextAvailableOutputPath(plugin, activeFile);
+	const outputPath = await getNextAvailableOutputPath(plugin, activeFile, version);
 	await plugin.app.vault.adapter.writeBinary(outputPath, toArrayBuffer(epubBytes));
-	new Notice(`EPUB exported: ${outputPath}`);
+	await commitExportVersion(plugin, versionKey, version);
+	new Notice(`EPUB exported (${versionLabel}): ${outputPath}`);
 }
 
 async function getNextAvailableOutputPath(
 	plugin: VaultBinderPlugin,
-	activeFile: TFile
+	activeFile: TFile,
+	version: number
 ): Promise<string> {
 	const parent = activeFile.parent?.path;
 	const baseName = sanitizeFileName(activeFile.basename);
 	const prefix = parent ? `${parent}/${baseName}` : baseName;
-	const preferredPath = normalizePath(`${prefix}.epub`);
+	const preferredPath = normalizePath(`${prefix}-v${version}.epub`);
 
 	if (!(await plugin.app.vault.adapter.exists(preferredPath))) {
 		return preferredPath;
