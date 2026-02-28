@@ -13,6 +13,11 @@ Obsidian community plugin to compile wiki-style notes into EPUB ebooks.
 - Embed referenced image assets directly in EPUB output for supported image-based nodes.
 - Apply configurable default EPUB metadata (language and creator) across exports.
 
+Planning docs:
+
+- `docs/feature-matrix.md` (theme feature coverage map)
+- `docs/roadmap.md` (phased roadmap and TODO plan)
+
 ## Selection query export
 
 Collection export is configured in plugin settings:
