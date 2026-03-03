@@ -82,7 +82,10 @@ export async function buildRenderableChapters(
 		if (nodes.length === 0) {
 			chapters.push({
 				title: file.basename,
-				xhtml: renderPlainMarkdownFallbackAsXhtml(markdown, file.basename),
+				xhtml: renderPlainMarkdownFallbackAsXhtml(markdown, file.basename, {
+					resolveNoteLink: (linkTarget) =>
+						resolveNoteLinkForExport(plugin, file, linkTarget, chapterHrefByPath),
+				}),
 			});
 			chapterSourcePaths.push(file.path);
 			continue;

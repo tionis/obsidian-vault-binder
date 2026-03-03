@@ -75,7 +75,7 @@ The parser/renderer currently supports a growing subset of Fancy A Story callout
 - Cssclass features: background image, banner variants, footer image variants, note accent, compact mode, bullet threading.
 - Custom sheet start: autopsy (sectionized fallback renderer with metadata and known area mapping).
 
-Notes without supported renderable blocks are exported using a plain-markdown fallback renderer.
+Notes without supported renderable blocks are exported using a structured markdown fallback renderer.
 When an image reference cannot be resolved to a supported image file, a textual fallback is rendered instead.
 For supported linked-image masonry items, internal note links are converted to chapter links when the target note is included in the same export.
 
