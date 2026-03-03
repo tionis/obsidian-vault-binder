@@ -105,6 +105,24 @@ Lint:
 npm run lint
 ```
 
+Validate EPUB output with EPUBCheck:
+
+```bash
+npm run validate:epub -- path/to/book.epub
+```
+
+Validate all EPUB files in the detected vault root:
+
+```bash
+npm run validate:epub -- --all
+```
+
+Validate with strict mode and ignore known messages:
+
+```bash
+npm run validate:epub -- --all --strict --ignore "HTM_023" --ignore "some known warning text"
+```
+
 ## Manual testing
 
 Copy release artifacts into:

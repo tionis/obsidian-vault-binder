@@ -55,7 +55,7 @@ Implementation principle:
 
 Status: in progress
 
-- [ ] Integrate EPUBCheck in development workflow.
+- [x] Integrate EPUBCheck in development workflow.
   - Add an npm script for local validation of produced EPUB files.
   - Add “known warnings” policy to avoid noisy false positives.
   - Exit criteria: exported sample books pass EPUBCheck with no errors.
