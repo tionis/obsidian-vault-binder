@@ -8,6 +8,7 @@ import {
 } from "./settings";
 import { initializeBookConfigNotes } from "./bookConfigNotes";
 import { BOOK_MANAGER_VIEW_TYPE, BookManagerView, openBookManagerView } from "./ui/BookManagerView";
+import { PLUGIN_HELP_VIEW_TYPE, PluginHelpView, openPluginHelpView } from "./ui/PluginHelpView";
 
 export default class VaultBinderPlugin extends Plugin {
 	settings: VaultBinderSettings;
@@ -16,8 +17,12 @@ export default class VaultBinderPlugin extends Plugin {
 		await this.loadSettings();
 		await initializeBookConfigNotes(this);
 		this.registerView(BOOK_MANAGER_VIEW_TYPE, (leaf) => new BookManagerView(leaf, this));
+		this.registerView(PLUGIN_HELP_VIEW_TYPE, (leaf) => new PluginHelpView(leaf, this));
 		this.addRibbonIcon("library", "Open book manager", () => {
 			void openBookManagerView(this);
+		});
+		this.addRibbonIcon("circle-help", "Open vault binder help", () => {
+			void openPluginHelpView(this);
 		});
 		registerCommands(this);
 		this.addSettingTab(new VaultBinderSettingTab(this.app, this));
@@ -25,6 +30,7 @@ export default class VaultBinderPlugin extends Plugin {
 
 	onunload(): void {
 		this.app.workspace.getLeavesOfType(BOOK_MANAGER_VIEW_TYPE).forEach((leaf) => leaf.detach());
+		this.app.workspace.getLeavesOfType(PLUGIN_HELP_VIEW_TYPE).forEach((leaf) => leaf.detach());
 	}
 
 	async loadSettings() {

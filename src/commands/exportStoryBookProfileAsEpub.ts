@@ -72,6 +72,7 @@ async function exportUsingStoryProfile(
 	reportExportProgress(options, `Reading and rendering "${profile.name}"`, 0.1);
 	const { chapters, chapterSourcePaths, assets, skipped, unresolvedImageCount } =
 		await buildRenderableChapters(plugin, files, {
+			audience: profile.audience,
 			onProgress: (progress) => {
 				const phaseTotal = Math.max(progress.total, 1);
 				const totalSteps = phaseTotal * 2;

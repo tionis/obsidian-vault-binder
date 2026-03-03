@@ -18,6 +18,7 @@ export async function exportActiveNoteAsEpub(
 	}
 
 	const { chapters, assets, unresolvedImageCount } = await buildRenderableChapters(plugin, [activeFile], {
+		audience: plugin.settings.tagSelectionAudience,
 		onProgress: (progress) => {
 			const phaseTotal = Math.max(progress.total, 1);
 			const totalSteps = phaseTotal * 2;

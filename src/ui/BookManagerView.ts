@@ -6,6 +6,7 @@ import {
 	type WorkspaceLeaf,
 } from "obsidian";
 import type VaultBinderPlugin from "../main";
+import { normalizeAudience } from "../audience";
 import { loadBookConfigsFromNotes, persistBookConfigsToNotes } from "../bookConfigNotes";
 import { exportActiveNoteAsEpub } from "../commands/exportActiveNoteAsEpub";
 import {
@@ -37,6 +38,7 @@ import {
 import { normalizeVaultFolderPath } from "../utils/vaultPaths";
 import { StoryBookProfilePreviewModal } from "./StoryBookProfilePreviewModal";
 import { TagPickerModal, type TagSuggestion } from "./TagPickerModal";
+import { openPluginHelpView } from "./PluginHelpView";
 
 export const BOOK_MANAGER_VIEW_TYPE = "vault-binder-book-manager";
 
@@ -87,6 +89,10 @@ export class BookManagerView extends ItemView {
 		contentEl.createEl("p", {
 			text: "Manage query-based wiki books and curated story books.",
 		});
+		contentEl.createEl("p", {
+			cls: "vault-binder-book-meta",
+			text: 'Audience directives: %% vault-binder:audience include=players %% ... %% /vault-binder:audience %%',
+		});
 		const outputFolder =
 			normalizeVaultFolderPath(this.plugin.settings.bookOutputFolder) || "vault root";
 		const configFolder =
@@ -112,6 +118,9 @@ export class BookManagerView extends ItemView {
 
 	private renderGlobalActions(container: HTMLElement): void {
 		const actions = container.createDiv({ cls: "vault-binder-book-actions" });
+		new ButtonComponent(actions).setButtonText("Open help").onClick(() => {
+			void openPluginHelpView(this.plugin);
+		});
 		new ButtonComponent(actions).setButtonText("Build active note").onClick(() => {
 			this.runAction(
 				"Build active note",
@@ -206,7 +215,7 @@ export class BookManagerView extends ItemView {
 				: 0;
 		card.createDiv({
 			cls: "vault-binder-book-meta",
-			text: `${matchingCount} matched notes`,
+			text: `${matchingCount} matched notes | Audience: ${this.plugin.settings.tagSelectionAudience}`,
 		});
 		if (queryTags.length === 0) {
 			card.createDiv({
@@ -223,15 +232,10 @@ export class BookManagerView extends ItemView {
 			);
 		}).setDisabled(this.isBuildRunning);
 
-		this.renderTagQueryInput(
-			card,
-			"Tag query",
-			this.plugin.settings.tagSelectionQuery,
-			async (value) => {
-				this.plugin.settings.tagSelectionQuery = value.trim();
-				await this.saveAndRender();
-			}
-		);
+		this.renderTagQueryInput(card, "Tag query", this.plugin.settings.tagSelectionQuery, async (value) => {
+			this.plugin.settings.tagSelectionQuery = value.trim();
+			await this.saveAndRender();
+		});
 		this.renderToggleInput(
 			card,
 			"Require all tags",
@@ -241,6 +245,10 @@ export class BookManagerView extends ItemView {
 				await this.saveAndRender();
 			}
 		);
+		this.renderTextInput(card, "Audience", this.plugin.settings.tagSelectionAudience, async (value) => {
+			this.plugin.settings.tagSelectionAudience = normalizeAudience(value);
+			await this.saveAndRender();
+		});
 		this.renderSelectInput(
 			card,
 			"Chapter sort",
@@ -276,7 +284,7 @@ export class BookManagerView extends ItemView {
 				: 0;
 		card.createDiv({
 			cls: "vault-binder-book-meta",
-			text: `${isDefault ? "Default profile" : "Profile"} | ${matchingCount} matched notes`,
+			text: `${isDefault ? "Default profile" : "Profile"} | ${matchingCount} matched notes | Audience: ${profile.audience}`,
 		});
 		if (queryTags.length === 0) {
 			card.createDiv({
@@ -303,6 +311,7 @@ export class BookManagerView extends ItemView {
 		new ButtonComponent(actions).setButtonText("Duplicate").onClick(async () => {
 			const duplicate = createNewExportProfile(profile.tagQuery);
 			duplicate.name = `${profile.name} copy`.trim();
+			duplicate.audience = profile.audience;
 			duplicate.requireAllTags = profile.requireAllTags;
 			duplicate.sortMode = profile.sortMode;
 			this.plugin.settings.exportProfiles.push(duplicate);
@@ -321,6 +330,10 @@ export class BookManagerView extends ItemView {
 
 		this.renderTextInput(card, "Name", profile.name, async (value) => {
 			profile.name = value.trim();
+			await this.saveAndRender();
+		});
+		this.renderTextInput(card, "Audience", profile.audience, async (value) => {
+			profile.audience = normalizeAudience(value);
 			await this.saveAndRender();
 		});
 		this.renderTagQueryInput(card, "Tag query", profile.tagQuery, async (value) => {
@@ -378,7 +391,7 @@ export class BookManagerView extends ItemView {
 		const isDefault = profile.id === this.plugin.settings.defaultStoryBookProfileId;
 		card.createDiv({
 			cls: "vault-binder-book-meta",
-			text: isDefault ? "Default story profile" : "Story profile",
+			text: `${isDefault ? "Default story profile" : "Story profile"} | Audience: ${profile.audience}`,
 		});
 
 		const actions = card.createDiv({ cls: "vault-binder-book-actions" });
@@ -404,6 +417,7 @@ export class BookManagerView extends ItemView {
 		new ButtonComponent(actions).setButtonText("Duplicate").onClick(async () => {
 			const duplicate = createNewStoryBookProfile();
 			duplicate.name = `${profile.name} copy`.trim();
+			duplicate.audience = profile.audience;
 			duplicate.entries = profile.entries.map((entry) => {
 				const copied = createNewStoryBookEntry();
 				copied.title = entry.title;
@@ -425,6 +439,10 @@ export class BookManagerView extends ItemView {
 
 		this.renderTextInput(card, "Name", profile.name, async (value) => {
 			profile.name = value.trim();
+			await this.saveAndRender();
+		});
+		this.renderTextInput(card, "Audience", profile.audience, async (value) => {
+			profile.audience = normalizeAudience(value);
 			await this.saveAndRender();
 		});
 		const diagnostics = resolveStoryBookSelection(this.plugin, profile);

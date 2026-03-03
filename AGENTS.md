@@ -157,6 +157,17 @@ Follow Obsidian's **Developer Policies** and **Plugin Guidelines**. In particula
 - Ship features that require cloud services without clear disclosure and explicit opt-in.
 - Store or transmit vault contents unless essential and consented.
 
+## Documentation sync requirements (all agents)
+
+When any user-visible behavior changes (UI flows, commands, settings, parsing rules, export behavior, defaults, diagnostics), agents must update all relevant documentation in the same change:
+
+- In-plugin help screen content: `src/ui/PluginHelpView.ts`
+- User docs: `README.md`
+- Developer docs: `docs/developer-guide.md`
+- Planning docs when scope/status changed: `docs/roadmap.md`
+
+Never leave parser or workflow changes undocumented. Keep command names, setting keys/defaults, and syntax examples exactly aligned with current implementation.
+
 ## Common tasks
 
 ### Organize code across multiple files

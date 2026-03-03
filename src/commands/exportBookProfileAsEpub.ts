@@ -78,6 +78,7 @@ async function exportUsingProfile(
 		plugin,
 		sortedFiles,
 		{
+			audience: profile.audience,
 			onProgress: (progress) => {
 				const phaseTotal = Math.max(progress.total, 1);
 				const totalSteps = phaseTotal * 2;

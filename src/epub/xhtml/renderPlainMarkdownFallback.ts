@@ -28,8 +28,9 @@ blockquote { border-left: 3px solid #b8bec6; color: #3a4148; margin: 0 0 0.9rem 
 pre { background: #f8f9fb; border: 1px solid #d8dde3; font-family: "Courier New", Courier, monospace; font-size: 0.92rem; margin: 0 0 0.9rem 0; overflow-x: auto; padding: 0.9rem; white-space: pre-wrap; word-break: break-word; }
 	code { background: #f3f6f9; border-radius: 3px; padding: 0.05rem 0.25rem; }
 	img { height: auto; max-width: 100%; }
-	table { border-collapse: collapse; margin: 0 0 1rem 0; width: 100%; }
-th, td { border: 1px solid #cfd5dc; padding: 0.25rem 0.45rem; text-align: left; vertical-align: top; }
+	table { border-collapse: collapse; margin: 0 0 1rem 0; table-layout: fixed; width: 100%; }
+th, td { border: 1px solid #cfd5dc; overflow-wrap: anywhere; padding: 0.25rem 0.45rem; text-align: left; vertical-align: top; word-break: break-word; }
+th img, td img { height: auto; max-width: min(100%, 12rem); }
 hr { border: 0; border-top: 1px solid #cfd5dc; margin: 1rem 0; }
 a { color: #1f5b99; text-decoration: underline; }
 .vb-unresolved-link { color: #7d2f2f; text-decoration: underline dotted; }
@@ -491,20 +492,63 @@ function parseTableRow(line: string): string[] | null {
 	const cells: string[] = [];
 	let current = "";
 	let escaped = false;
+	let wikiDepth = 0;
+	let parenDepth = 0;
+	let inInlineCode = false;
 
 	for (let index = 0; index < content.length; index += 1) {
 		const char = content[index];
+		const next = content[index + 1];
+		if (escaped) {
+			current += char;
+			escaped = false;
+			continue;
+		}
+
 		if (char === "\\") {
 			escaped = !escaped;
 			current += char;
 			continue;
 		}
-		if (char === "|" && !escaped) {
+
+		if (char === "`") {
+			inInlineCode = !inInlineCode;
+			current += char;
+			continue;
+		}
+
+		if (!inInlineCode && char === "[" && next === "[") {
+			wikiDepth += 1;
+			current += "[[";
+			index += 1;
+			continue;
+		}
+
+		if (!inInlineCode && char === "]" && next === "]" && wikiDepth > 0) {
+			wikiDepth -= 1;
+			current += "]]";
+			index += 1;
+			continue;
+		}
+
+		if (!inInlineCode && wikiDepth === 0 && char === "(") {
+			parenDepth += 1;
+			current += char;
+			continue;
+		}
+
+		if (!inInlineCode && wikiDepth === 0 && char === ")" && parenDepth > 0) {
+			parenDepth -= 1;
+			current += char;
+			continue;
+		}
+
+		if (!inInlineCode && wikiDepth === 0 && parenDepth === 0 && char === "|") {
 			cells.push(cleanTableCell(current));
 			current = "";
 			continue;
 		}
-		escaped = false;
+
 		current += char;
 	}
 

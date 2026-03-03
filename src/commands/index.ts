@@ -10,6 +10,7 @@ import {
 	exportStoryBookProfileAsEpub,
 } from "./exportStoryBookProfileAsEpub";
 import { openBookManager } from "./openBookManager";
+import { openPluginHelp } from "./openPluginHelp";
 import { previewStoryBookProfileSelection } from "./previewStoryBookProfileSelection";
 import { exportTagSelectionAsEpub } from "./exportTagSelectionAsEpub";
 import { previewSupportedXhtml } from "./previewSupportedXhtml";
@@ -19,6 +20,12 @@ export function registerCommands(plugin: VaultBinderPlugin): void {
 		id: "open-book-manager",
 		name: "Open book manager",
 		callback: async () => openBookManager(plugin),
+	});
+
+	plugin.addCommand({
+		id: "open-plugin-help",
+		name: "Open vault binder help",
+		callback: async () => openPluginHelp(plugin),
 	});
 
 	if (plugin.settings.enableFancyStoryAnalyzer) {

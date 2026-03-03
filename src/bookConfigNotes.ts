@@ -8,6 +8,7 @@ import {
 	type StoryBookEntry,
 	type StoryBookProfile,
 } from "./settings";
+import { normalizeAudience } from "./audience";
 import { ensureVaultFolderPath, normalizeVaultFolderPath, sanitizeFileName } from "./utils/vaultPaths";
 
 const BOOK_CONFIG_MARKER_KEY = "vaultBinderBookConfig";
@@ -190,6 +191,7 @@ function parseWikiConfigFrontmatter(values: Record<string, unknown>): ParsedWiki
 	}
 
 	const name = readString(values.name) || "New profile";
+	const audience = normalizeAudience(values.audience);
 	const tagQuery = readString(values.tagQuery) || "#lorebook";
 	const sortMode = (readString(values.sortMode) || "path-asc") as EpubChapterSortMode;
 	const requireAllTags = values.requireAllTags === true;
@@ -200,6 +202,7 @@ function parseWikiConfigFrontmatter(values: Record<string, unknown>): ParsedWiki
 		profile: {
 			id,
 			name,
+			audience,
 			tagQuery,
 			requireAllTags,
 			sortMode,
@@ -214,6 +217,7 @@ function parseStoryConfigFrontmatter(values: Record<string, unknown>): ParsedSto
 	}
 
 	const name = readString(values.name) || "New story profile";
+	const audience = normalizeAudience(values.audience);
 	const entries: StoryBookEntry[] = parseStoryEntries(values.entries);
 	const isDefault = values.isDefault === true;
 
@@ -222,6 +226,7 @@ function parseStoryConfigFrontmatter(values: Record<string, unknown>): ParsedSto
 		profile: {
 			id,
 			name,
+			audience,
 			entries: entries.length > 0 ? entries : [createNewStoryBookEntry()],
 		},
 	};
@@ -275,6 +280,7 @@ function buildWikiConfigNoteContent(profile: EpubExportProfile, isDefault: boole
 		[BOOK_CONFIG_KIND_KEY]: BOOK_CONFIG_KIND_WIKI,
 		id: profile.id,
 		name: profile.name,
+		audience: profile.audience,
 		isDefault,
 		tagQuery: profile.tagQuery,
 		requireAllTags: profile.requireAllTags,
@@ -290,6 +296,7 @@ function buildStoryConfigNoteContent(profile: StoryBookProfile, isDefault: boole
 		[BOOK_CONFIG_KIND_KEY]: BOOK_CONFIG_KIND_STORY,
 		id: profile.id,
 		name: profile.name,
+		audience: profile.audience,
 		isDefault,
 		entries: profile.entries.map((entry) => ({
 			id: entry.id,

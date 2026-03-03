@@ -35,6 +35,7 @@ export async function exportTagSelectionAsEpub(
 		plugin,
 		sortedFiles,
 		{
+			audience: plugin.settings.tagSelectionAudience,
 			onProgress: (progress) => {
 				const phaseTotal = Math.max(progress.total, 1);
 				const totalSteps = phaseTotal * 2;

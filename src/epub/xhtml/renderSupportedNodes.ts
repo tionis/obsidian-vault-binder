@@ -758,6 +758,9 @@ function buildXhtmlDocument(title: string, body: string): string {
 <title>${escapeHtml(title)}</title>
 <style>
 body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin: 1.2rem; }
+table { border-collapse: collapse; margin: 0 0 1rem 0; table-layout: fixed; width: 100%; }
+th, td { overflow-wrap: anywhere; vertical-align: top; word-break: break-word; }
+th img, td img { height: auto; max-width: min(100%, 12rem); }
 .vb-caption { border: 1px solid #ddd; margin: 0 0 1rem 0; padding: 0.5rem; }
 .vb-caption figcaption { font-style: italic; margin-top: 0.4rem; }
 .vb-embedded-image { display: block; height: auto; margin: 0 0 0.4rem 0; max-width: 100%; }

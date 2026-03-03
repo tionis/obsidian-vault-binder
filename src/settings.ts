@@ -2,6 +2,7 @@ import { App, PluginSettingTab, Setting } from "obsidian";
 import VaultBinderPlugin from "./main";
 import { normalizeVaultFolderPath } from "./utils/vaultPaths";
 import { FolderPickerModal } from "./ui/FolderPickerModal";
+import { DEFAULT_AUDIENCE, normalizeAudience } from "./audience";
 
 export type EpubChapterSortMode =
 	| "path-asc"
@@ -14,6 +15,7 @@ export type EpubChapterSortMode =
 export interface EpubExportProfile {
 	id: string;
 	name: string;
+	audience: string;
 	tagQuery: string;
 	requireAllTags: boolean;
 	sortMode: EpubChapterSortMode;
@@ -28,6 +30,7 @@ export interface StoryBookEntry {
 export interface StoryBookProfile {
 	id: string;
 	name: string;
+	audience: string;
 	entries: StoryBookEntry[];
 }
 
@@ -40,6 +43,7 @@ export interface VaultBinderSettings {
 	enableStoryProfileEpubExportCommand: boolean;
 	enableStoryProfilePreviewCommand: boolean;
 	tagSelectionQuery: string;
+	tagSelectionAudience: string;
 	tagSelectionRequireAll: boolean;
 	tagSelectionSortMode: EpubChapterSortMode;
 	bookOutputFolder: string;
@@ -62,6 +66,7 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	enableStoryProfileEpubExportCommand: true,
 	enableStoryProfilePreviewCommand: true,
 	tagSelectionQuery: "#lorebook",
+	tagSelectionAudience: DEFAULT_AUDIENCE,
 	tagSelectionRequireAll: false,
 	tagSelectionSortMode: "path-asc",
 	bookOutputFolder: "vault-binder/exports",
@@ -88,6 +93,9 @@ export function ensureExportProfiles(settings: VaultBinderSettings): void {
 	);
 	settings.defaultBookLanguage = normalizeLanguageCode(settings.defaultBookLanguage);
 	settings.defaultBookCreator = settings.defaultBookCreator.trim();
+	settings.tagSelectionAudience = normalizeAudience(
+		(settings as { tagSelectionAudience?: unknown }).tagSelectionAudience
+	);
 	if (!Array.isArray(settings.exportProfiles)) {
 		settings.exportProfiles = [];
 	}
@@ -99,6 +107,7 @@ export function ensureExportProfiles(settings: VaultBinderSettings): void {
 		for (const profile of settings.exportProfiles) {
 			profile.id = profile.id?.trim() || createExportProfileId();
 			profile.name = profile.name?.trim() || "New profile";
+			profile.audience = normalizeAudience((profile as { audience?: unknown }).audience);
 			profile.tagQuery = profile.tagQuery?.trim() || "#lorebook";
 			profile.sortMode = normalizeChapterSortMode(profile.sortMode);
 		}
@@ -138,6 +147,7 @@ function createDefaultExportProfile(tagQuery: string): EpubExportProfile {
 	return {
 		id: "default-profile",
 		name: "Default collection",
+		audience: DEFAULT_AUDIENCE,
 		tagQuery: tagQuery.trim().length > 0 ? tagQuery : "#lorebook",
 		requireAllTags: false,
 		sortMode: "path-asc",
@@ -148,6 +158,7 @@ export function createNewExportProfile(tagQuery = "#lorebook"): EpubExportProfil
 	return {
 		id: createExportProfileId(),
 		name: "New profile",
+		audience: DEFAULT_AUDIENCE,
 		tagQuery: tagQuery.trim().length > 0 ? tagQuery : "#lorebook",
 		requireAllTags: false,
 		sortMode: "path-asc",
@@ -165,6 +176,7 @@ function createDefaultStoryBookProfile(): StoryBookProfile {
 	return {
 		id: "default-story-profile",
 		name: "Default story book",
+		audience: DEFAULT_AUDIENCE,
 		entries: [
 			{
 				id: "default-story-entry",
@@ -179,6 +191,7 @@ export function createNewStoryBookProfile(): StoryBookProfile {
 	return {
 		id: createStoryProfileId(),
 		name: "New story profile",
+		audience: DEFAULT_AUDIENCE,
 		entries: [createNewStoryBookEntry()],
 	};
 }
@@ -201,6 +214,7 @@ export function createNewStoryBookEntry(): StoryBookEntry {
 function normalizeStoryBookProfile(profile: StoryBookProfile): void {
 	profile.id = profile.id?.trim() || createStoryProfileId();
 	profile.name = profile.name?.trim() || "New story profile";
+	profile.audience = normalizeAudience((profile as { audience?: unknown }).audience);
 	if (!Array.isArray(profile.entries)) {
 		profile.entries = [];
 	}

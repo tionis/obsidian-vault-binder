@@ -117,3 +117,43 @@ If your plugin does not need CSS, delete this file.
 	overflow: auto;
 	white-space: pre-wrap;
 }
+
+.vault-binder-help {
+	display: grid;
+	gap: 0.85rem;
+}
+
+.vault-binder-help-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.vault-binder-help-card {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 8px;
+	padding: 0.8rem;
+}
+
+.vault-binder-help-card h3 {
+	margin: 0 0 0.3rem 0;
+}
+
+.vault-binder-help-card p {
+	margin: 0 0 0.35rem 0;
+}
+
+.vault-binder-help-card ul {
+	margin: 0.2rem 0 0.2rem 1.2rem;
+	padding: 0;
+}
+
+.vault-binder-help-code {
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+	margin-top: 0.45rem;
+	overflow-x: auto;
+	padding: 0.6rem;
+	white-space: pre;
+}

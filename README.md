@@ -12,6 +12,7 @@ Obsidian community plugin to compile wiki-style notes into EPUB ebooks.
 - Export curated story-book profiles with explicit ordered note entries.
 - Manage wiki and story books through a dedicated in-app book manager command.
 - Store each book profile as a managed Markdown note inside a configurable vault folder.
+- Apply audience-based content censorship during export.
 - Auto-increment export versions per note/query/profile (`v1`, `v2`, ...).
 - Embed referenced image assets directly in EPUB output for supported image-based nodes.
 - Apply configurable default EPUB metadata (language and creator) across exports.
@@ -23,6 +24,7 @@ Planning docs:
 
 Open the book management page with the command **Open book manager**.
 In story entries, use **Add active note** to append the currently open note path.
+Open the built-in help page with **Open vault binder help** for a full in-app reference of parsing and export behavior.
 
 ## Selection query export
 
@@ -77,6 +79,30 @@ Book profiles are stored as managed Markdown notes.
 Set the location in settings with:
 
 - `Book config notes folder`
+
+## Audience censorship
+
+Each quick export, wiki profile, and story profile has an `Audience` value (default: `public`).
+During export, vault-binder removes content blocks that do not match the selected audience.
+
+Supported directive syntax (single-line markers):
+
+- `%% vault-binder:audience include=players %%`
+- `%% vault-binder:audience only=players,public %%`
+- `%% vault-binder:audience exclude=gm %%`
+- `%% /vault-binder:audience %%`
+
+HTML comment form also works:
+
+- `<!-- vault-binder:audience include=players -->`
+- `<!-- /vault-binder:audience -->`
+
+Rules:
+
+- Directives can be nested.
+- `include`/`only` allow only listed audiences.
+- `exclude`/`hide` hide listed audiences.
+- Bare tokens are treated as `include` values.
 
 ## Supported rendering (in progress)
 
@@ -150,3 +176,9 @@ Required files:
 - `styles.css` (if present)
 
 Then reload Obsidian and enable **Settings -> Community plugins**.
+
+## Developer docs
+
+- `docs/developer-guide.md` (architecture, behavior contracts, parser/reference map, docs-sync checklist)
+- `docs/feature-matrix.md` (Fancy A Story feature mapping)
+- `docs/roadmap.md` (current roadmap and release planning)

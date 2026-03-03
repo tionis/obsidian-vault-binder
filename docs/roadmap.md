@@ -1,6 +1,6 @@
 # Vault Binder Roadmap
 
-Last updated: 2026-02-27
+Last updated: 2026-03-03
 
 This document is the working plan for `vault-binder` from current `0.0.1` to an initial stable release.
 
@@ -35,6 +35,7 @@ Implementation principle:
 - Reusable export profiles with default profile command.
 - Story book profiles with explicit ordered entries and export commands.
 - Dedicated in-app book manager for wiki and story profile maintenance.
+- Dedicated in-app help page documenting parsing and export behavior.
 - Export version increments per note/query/profile key.
 - Embedded image assets for supported nodes.
 - Chapter sorting (path/title/modified).

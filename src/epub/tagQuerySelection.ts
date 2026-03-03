@@ -8,9 +8,12 @@ import { renderSupportedNodesAsXhtml } from "./xhtml/renderSupportedNodes";
 import { renderPlainMarkdownFallbackAsXhtml } from "./xhtml/renderPlainMarkdownFallback";
 import type { EpubBookAsset, EpubBookChapter } from "./buildEpubBook";
 import { EpubImageAssetCollector } from "./imageAssets";
+import { normalizeAudience } from "../audience";
+import { applyAudienceCensorship } from "./audienceCensorship";
 
 export interface BuildRenderableChaptersOptions {
 	onProgress?: (progress: BuildRenderableChaptersProgress) => void;
+	audience?: string;
 }
 
 export interface BuildRenderableChaptersProgress {
@@ -68,6 +71,7 @@ export async function buildRenderableChapters(
 	let skipped = 0;
 	let unresolvedImageCount = 0;
 	const onProgress = options.onProgress;
+	const normalizedAudience = normalizeAudience(options.audience);
 	onProgress?.({ phase: "reading", current: 0, total: files.length });
 
 	for (let index = 0; index < files.length; index += 1) {
@@ -76,7 +80,8 @@ export async function buildRenderableChapters(
 			continue;
 		}
 
-		const markdown = await plugin.app.vault.cachedRead(file);
+		const rawMarkdown = await plugin.app.vault.cachedRead(file);
+		const markdown = applyAudienceCensorship(rawMarkdown, normalizedAudience).markdown;
 		const nodes = parseSupportedFancyStoryNodes(markdown);
 		if (nodes.length === 0 && markdown.trim().length === 0) {
 			skipped += 1;
@@ -102,6 +107,7 @@ export async function buildRenderableChapters(
 	}
 
 	const chapterHrefByPath = new Map<string, string>();
+	const chapterTitleByPath = new Map<string, string>();
 	for (let index = 0; index < parsedFiles.length; index += 1) {
 		const parsed = parsedFiles[index];
 		if (!parsed) {
@@ -109,7 +115,9 @@ export async function buildRenderableChapters(
 		}
 
 		chapterHrefByPath.set(parsed.file.path, `chapter-${index + 1}.xhtml`);
+		chapterTitleByPath.set(parsed.file.path, parsed.file.basename);
 	}
+	const backlinkSourcesByTargetPath = buildBacklinkSourcesByTargetPath(plugin, chapterHrefByPath);
 
 	onProgress?.({ phase: "rendering", current: 0, total: parsedFiles.length });
 	for (let index = 0; index < parsedFiles.length; index += 1) {
@@ -125,13 +133,20 @@ export async function buildRenderableChapters(
 				markdown
 			);
 			unresolvedImageCount += unresolvedRefs.length;
+			const renderedXhtml = renderPlainMarkdownFallbackAsXhtml(markdown, file.basename, {
+				resolveNoteLink: (linkTarget) =>
+					resolveNoteLinkForExport(plugin, file, linkTarget, chapterHrefByPath),
+				resolveImageRef: (imageRef) => resolveImageRefForExport(imageHrefByRef, imageRef),
+			});
 			chapters.push({
 				title: file.basename,
-				xhtml: renderPlainMarkdownFallbackAsXhtml(markdown, file.basename, {
-					resolveNoteLink: (linkTarget) =>
-						resolveNoteLinkForExport(plugin, file, linkTarget, chapterHrefByPath),
-					resolveImageRef: (imageRef) => resolveImageRefForExport(imageHrefByRef, imageRef),
-				}),
+				xhtml: appendCompactBacklinksSection(
+					renderedXhtml,
+					file.path,
+					backlinkSourcesByTargetPath,
+					chapterHrefByPath,
+					chapterTitleByPath
+				),
 			});
 			chapterSourcePaths.push(file.path);
 			onProgress?.({
@@ -148,13 +163,20 @@ export async function buildRenderableChapters(
 			nodes
 		);
 		unresolvedImageCount += unresolvedRefs.length;
+		const renderedXhtml = renderSupportedNodesAsXhtml(nodes, file.basename, {
+			resolveImageRef: (imageRef) => imageHrefByRef.get(imageRef.trim()) ?? null,
+			resolveNoteLink: (linkTarget) =>
+				resolveNoteLinkForExport(plugin, file, linkTarget, chapterHrefByPath),
+		});
 		chapters.push({
 			title: file.basename,
-			xhtml: renderSupportedNodesAsXhtml(nodes, file.basename, {
-				resolveImageRef: (imageRef) => imageHrefByRef.get(imageRef.trim()) ?? null,
-				resolveNoteLink: (linkTarget) =>
-					resolveNoteLinkForExport(plugin, file, linkTarget, chapterHrefByPath),
-			}),
+			xhtml: appendCompactBacklinksSection(
+				renderedXhtml,
+				file.path,
+				backlinkSourcesByTargetPath,
+				chapterHrefByPath,
+				chapterTitleByPath
+			),
 		});
 		chapterSourcePaths.push(file.path);
 		onProgress?.({
@@ -179,6 +201,86 @@ export async function buildRenderableChapters(
 
 async function yieldToEventLoop(): Promise<void> {
 	await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 0));
+}
+
+function buildBacklinkSourcesByTargetPath(
+	plugin: VaultBinderPlugin,
+	chapterHrefByPath: Map<string, string>
+): Map<string, Set<string>> {
+	const chapterPaths = [...chapterHrefByPath.keys()];
+	const chapterPathSet = new Set(chapterPaths);
+	const backlinkSourcesByTargetPath = new Map<string, Set<string>>();
+	const resolvedLinks = readResolvedLinksIndex(plugin);
+
+	for (const sourcePath of chapterPaths) {
+		const outgoingLinks = resolvedLinks[sourcePath];
+		if (!outgoingLinks) {
+			continue;
+		}
+
+		for (const targetPath of Object.keys(outgoingLinks)) {
+			if (!chapterPathSet.has(targetPath) || targetPath === sourcePath) {
+				continue;
+			}
+
+			let sourcePaths = backlinkSourcesByTargetPath.get(targetPath);
+			if (!sourcePaths) {
+				sourcePaths = new Set<string>();
+				backlinkSourcesByTargetPath.set(targetPath, sourcePaths);
+			}
+			sourcePaths.add(sourcePath);
+		}
+	}
+
+	return backlinkSourcesByTargetPath;
+}
+
+function readResolvedLinksIndex(plugin: VaultBinderPlugin): Record<string, Record<string, number>> {
+	const raw = (plugin.app.metadataCache as unknown as { resolvedLinks?: unknown }).resolvedLinks;
+	if (!raw || typeof raw !== "object") {
+		return {};
+	}
+
+	return raw as Record<string, Record<string, number>>;
+}
+
+function appendCompactBacklinksSection(
+	xhtml: string,
+	targetPath: string,
+	backlinkSourcesByTargetPath: Map<string, Set<string>>,
+	chapterHrefByPath: Map<string, string>,
+	chapterTitleByPath: Map<string, string>
+): string {
+	const sourcePaths = backlinkSourcesByTargetPath.get(targetPath);
+	if (!sourcePaths || sourcePaths.size === 0) {
+		return xhtml;
+	}
+
+	const orderedSourcePaths = [...sourcePaths].sort((left, right) => left.localeCompare(right));
+	const backlinkLinks = orderedSourcePaths
+		.map((sourcePath) => {
+			const title = chapterTitleByPath.get(sourcePath) ?? sourcePath;
+			const href = chapterHrefByPath.get(sourcePath);
+			if (href) {
+				return `<a href="${escapeHtml(href)}">${escapeHtml(title)}</a>`;
+			}
+
+			return `<span>${escapeHtml(title)}</span>`;
+		})
+		.join(" · ");
+	const section = `<section class="vb-backlinks" style="border-top: 1px solid #cfd5dc; color: #4b5563; font-size: 0.82rem; margin-top: 1rem; padding-top: 0.45rem;"><p style="margin: 0;"><span style="font-weight: 700;">Backlinks:</span> ${backlinkLinks}</p></section>`;
+
+	return insertBeforeClosingBody(xhtml, section);
+}
+
+function insertBeforeClosingBody(xhtml: string, fragment: string): string {
+	const closingTag = "</body>";
+	const closingTagIndex = xhtml.lastIndexOf(closingTag);
+	if (closingTagIndex < 0) {
+		return `${xhtml}\n${fragment}`;
+	}
+
+	return `${xhtml.slice(0, closingTagIndex)}${fragment}\n${xhtml.slice(closingTagIndex)}`;
 }
 
 function noteMatchesTagQuery(
@@ -406,4 +508,13 @@ function normalizeImageLinkpathForLookup(imageRef: string): string {
 	const withoutPipe = unwrapped.split("|")[0] ?? "";
 	const withoutSubpath = withoutPipe.split("#")[0] ?? "";
 	return withoutSubpath.trim().replace(/^\/+/, "");
+}
+
+function escapeHtml(value: string): string {
+	return value
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
 }
