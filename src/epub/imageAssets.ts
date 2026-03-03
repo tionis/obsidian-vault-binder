@@ -30,16 +30,32 @@ export class EpubImageAssetCollector {
 		sourceFile: TFile,
 		nodes: SupportedNode[]
 	): Promise<{ imageHrefByRef: Map<string, string>; unresolvedRefs: string[] }> {
+		const imageRefs = collectImageRefsFromSupportedNodes(nodes);
+		return await this.resolveImageRefs(sourceFile, imageRefs);
+	}
+
+	async resolveImageRefsForMarkdown(
+		sourceFile: TFile,
+		markdown: string
+	): Promise<{ imageHrefByRef: Map<string, string>; unresolvedRefs: string[] }> {
+		const imageRefs = collectImageRefsFromMarkdown(markdown);
+		return await this.resolveImageRefs(sourceFile, imageRefs);
+	}
+
+	private async resolveImageRefs(
+		sourceFile: TFile,
+		imageRefs: string[]
+	): Promise<{ imageHrefByRef: Map<string, string>; unresolvedRefs: string[] }> {
 		const imageHrefByRef = new Map<string, string>();
 		const unresolvedRefs: string[] = [];
-		const imageRefs = collectImageRefsFromSupportedNodes(nodes);
-
 		for (const imageRef of imageRefs) {
 			const normalizedRef = normalizeImageRefKey(imageRef);
 			try {
 				const href = await this.resolveImageRef(sourceFile, imageRef);
 				if (href) {
-					imageHrefByRef.set(normalizedRef, href);
+					for (const key of buildImageRefLookupKeys(imageRef)) {
+						imageHrefByRef.set(key, href);
+					}
 				} else if (normalizedRef) {
 					unresolvedRefs.push(normalizedRef);
 				}
@@ -176,6 +192,30 @@ export function collectImageRefsFromSupportedNodes(nodes: SupportedNode[]): stri
 	return [...new Set(imageRefs)];
 }
 
+export function collectImageRefsFromMarkdown(markdown: string): string[] {
+	const refs: string[] = [];
+
+	const wikiEmbedRegex = /!\[\[([^\]]+)\]\]/g;
+	let wikiMatch: RegExpExecArray | null = null;
+	while ((wikiMatch = wikiEmbedRegex.exec(markdown)) !== null) {
+		const ref = normalizeImageRefKey(wikiMatch[1] ?? "");
+		if (ref) {
+			refs.push(ref);
+		}
+	}
+
+	const markdownImageRegex = /!\[[^\]]*]\(([^)]+)\)/g;
+	let markdownMatch: RegExpExecArray | null = null;
+	while ((markdownMatch = markdownImageRegex.exec(markdown)) !== null) {
+		const target = normalizeMarkdownImageTarget(markdownMatch[1] ?? "");
+		if (target) {
+			refs.push(target);
+		}
+	}
+
+	return [...new Set(refs)];
+}
+
 function pushImageRef(accumulator: string[], value: string | null): void {
 	if (!value) {
 		return;
@@ -192,7 +232,12 @@ function normalizeImageRefKey(value: string): string {
 }
 
 function normalizeImageLinkpath(imageRef: string): string {
-	const withoutPipe = imageRef.split("|")[0] ?? "";
+	const withoutBang = imageRef.startsWith("!") ? imageRef.slice(1) : imageRef;
+	const unwrapped =
+		withoutBang.startsWith("[[") && withoutBang.endsWith("]]")
+			? withoutBang.slice(2, -2)
+			: withoutBang;
+	const withoutPipe = unwrapped.split("|")[0] ?? "";
 	const withoutSubpath = withoutPipe.split("#")[0] ?? "";
 	return withoutSubpath.trim().replace(/^\/+/, "");
 }
@@ -204,4 +249,35 @@ function getImageMediaType(extension: string): string | null {
 	}
 
 	return IMAGE_MEDIA_TYPE_BY_EXTENSION[normalized] ?? null;
+}
+
+function buildImageRefLookupKeys(imageRef: string): string[] {
+	const keys = new Set<string>();
+	const normalized = normalizeImageRefKey(imageRef);
+	if (normalized) {
+		keys.add(normalized);
+	}
+	const linkpath = normalizeImageLinkpath(normalized);
+	if (linkpath) {
+		keys.add(linkpath);
+	}
+	return [...keys];
+}
+
+function normalizeMarkdownImageTarget(value: string): string {
+	const trimmed = value.trim();
+	if (!trimmed) {
+		return "";
+	}
+
+	if (trimmed.startsWith("<") && trimmed.endsWith(">")) {
+		return trimmed.slice(1, -1).trim();
+	}
+
+	const firstWhitespaceIndex = trimmed.search(/\s/);
+	if (firstWhitespaceIndex > 0) {
+		return trimmed.slice(0, firstWhitespaceIndex).trim();
+	}
+
+	return trimmed;
 }

@@ -58,7 +58,7 @@ class StoryProfileSuggestModal extends SuggestModal<StoryBookProfile> {
 		}
 
 		return this.plugin.settings.storyBookProfiles.filter((profile) => {
-			const text = `${profile.name} ${profile.outputFolder}`.toLowerCase();
+			const text = profile.name.toLowerCase();
 			return text.includes(normalizedQuery);
 		});
 	}
@@ -72,7 +72,6 @@ class StoryProfileSuggestModal extends SuggestModal<StoryBookProfile> {
 		const details = [
 			`${profile.entries.length} entries`,
 			`${listedNotes} listed notes`,
-			profile.outputFolder.length > 0 ? profile.outputFolder : "vault root",
 		];
 		el.createEl("small", { text: details.join(" | ") });
 	}

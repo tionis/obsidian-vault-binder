@@ -1,4 +1,4 @@
-import { strToU8, type Zippable, zipSync } from "fflate";
+import { strToU8, type AsyncZippable, type Zippable, zip, zipSync } from "fflate";
 
 export interface EpubBookChapter {
 	title: string;
@@ -27,6 +27,29 @@ export function buildEpubBook(input: EpubBookInput): Uint8Array {
 		throw new Error("At least one chapter is required to build an EPUB.");
 	}
 
+	const { archive, modifiedDate } = buildArchive(input);
+	return zipSync(archive, { level: 6, mtime: modifiedDate });
+}
+
+export async function buildEpubBookAsync(input: EpubBookInput): Promise<Uint8Array> {
+	if (input.chapters.length === 0) {
+		throw new Error("At least one chapter is required to build an EPUB.");
+	}
+
+	const { archive, modifiedDate } = buildArchive(input);
+	return await new Promise((resolve, reject) => {
+		zip(archive as AsyncZippable, { level: 6, mtime: modifiedDate }, (error, data) => {
+			if (error) {
+				reject(error);
+				return;
+			}
+
+			resolve(data);
+		});
+	});
+}
+
+function buildArchive(input: EpubBookInput): { archive: Zippable; modifiedDate: Date } {
 	const language = input.language ?? "en";
 	const modifiedDate = input.modified ?? new Date();
 	const identifier = input.identifier ?? buildPublicationIdentifier();
@@ -80,7 +103,7 @@ export function buildEpubBook(input: EpubBookInput): Uint8Array {
 		OEBPS: oebpsDirectory,
 	};
 
-	return zipSync(archive, { level: 6, mtime: modifiedDate });
+	return { archive, modifiedDate };
 }
 
 function buildContainerXml(): string {

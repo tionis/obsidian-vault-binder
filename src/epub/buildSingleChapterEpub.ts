@@ -1,4 +1,4 @@
-import { buildEpubBook, type EpubBookAsset } from "./buildEpubBook";
+import { buildEpubBook, buildEpubBookAsync, type EpubBookAsset } from "./buildEpubBook";
 
 export interface SingleChapterEpubInput {
 	title: string;
@@ -13,6 +13,25 @@ export interface SingleChapterEpubInput {
 
 export function buildSingleChapterEpub(input: SingleChapterEpubInput): Uint8Array {
 	return buildEpubBook({
+		title: input.title,
+		creator: input.creator,
+		language: input.language,
+		identifier: input.identifier,
+		modified: input.modified,
+		assets: input.assets,
+		chapters: [
+			{
+				title: input.chapterTitle,
+				xhtml: input.chapterXhtml,
+			},
+		],
+	});
+}
+
+export async function buildSingleChapterEpubAsync(
+	input: SingleChapterEpubInput
+): Promise<Uint8Array> {
+	return await buildEpubBookAsync({
 		title: input.title,
 		creator: input.creator,
 		language: input.language,

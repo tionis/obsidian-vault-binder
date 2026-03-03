@@ -9,6 +9,17 @@ import { renderPlainMarkdownFallbackAsXhtml } from "./xhtml/renderPlainMarkdownF
 import type { EpubBookAsset, EpubBookChapter } from "./buildEpubBook";
 import { EpubImageAssetCollector } from "./imageAssets";
 
+export interface BuildRenderableChaptersOptions {
+	onProgress?: (progress: BuildRenderableChaptersProgress) => void;
+}
+
+export interface BuildRenderableChaptersProgress {
+	phase: "reading" | "rendering";
+	current: number;
+	total: number;
+	filePath?: string;
+}
+
 export function parseTagQuery(rawQuery: string): string[] {
 	return [
 		...new Set(
@@ -41,7 +52,8 @@ export function getMatchingFilesForTagQuery(
 
 export async function buildRenderableChapters(
 	plugin: VaultBinderPlugin,
-	files: TFile[]
+	files: TFile[],
+	options: BuildRenderableChaptersOptions = {}
 ): Promise<{
 	chapters: EpubBookChapter[];
 	chapterSourcePaths: string[];
@@ -55,16 +67,38 @@ export async function buildRenderableChapters(
 	const imageCollector = new EpubImageAssetCollector(plugin);
 	let skipped = 0;
 	let unresolvedImageCount = 0;
+	const onProgress = options.onProgress;
+	onProgress?.({ phase: "reading", current: 0, total: files.length });
 
-	for (const file of files) {
+	for (let index = 0; index < files.length; index += 1) {
+		const file = files[index];
+		if (!file) {
+			continue;
+		}
+
 		const markdown = await plugin.app.vault.cachedRead(file);
 		const nodes = parseSupportedFancyStoryNodes(markdown);
 		if (nodes.length === 0 && markdown.trim().length === 0) {
 			skipped += 1;
+			onProgress?.({
+				phase: "reading",
+				current: index + 1,
+				total: files.length,
+				filePath: file.path,
+			});
 			continue;
 		}
 
 		parsedFiles.push({ file, markdown, nodes });
+		onProgress?.({
+			phase: "reading",
+			current: index + 1,
+			total: files.length,
+			filePath: file.path,
+		});
+		if ((index + 1) % 10 === 0) {
+			await yieldToEventLoop();
+		}
 	}
 
 	const chapterHrefByPath = new Map<string, string>();
@@ -77,17 +111,35 @@ export async function buildRenderableChapters(
 		chapterHrefByPath.set(parsed.file.path, `chapter-${index + 1}.xhtml`);
 	}
 
-	for (const parsed of parsedFiles) {
+	onProgress?.({ phase: "rendering", current: 0, total: parsedFiles.length });
+	for (let index = 0; index < parsedFiles.length; index += 1) {
+		const parsed = parsedFiles[index];
+		if (!parsed) {
+			continue;
+		}
+
 		const { file, markdown, nodes } = parsed;
 		if (nodes.length === 0) {
+			const { imageHrefByRef, unresolvedRefs } = await imageCollector.resolveImageRefsForMarkdown(
+				file,
+				markdown
+			);
+			unresolvedImageCount += unresolvedRefs.length;
 			chapters.push({
 				title: file.basename,
 				xhtml: renderPlainMarkdownFallbackAsXhtml(markdown, file.basename, {
 					resolveNoteLink: (linkTarget) =>
 						resolveNoteLinkForExport(plugin, file, linkTarget, chapterHrefByPath),
+					resolveImageRef: (imageRef) => resolveImageRefForExport(imageHrefByRef, imageRef),
 				}),
 			});
 			chapterSourcePaths.push(file.path);
+			onProgress?.({
+				phase: "rendering",
+				current: index + 1,
+				total: parsedFiles.length,
+				filePath: file.path,
+			});
 			continue;
 		}
 
@@ -105,6 +157,15 @@ export async function buildRenderableChapters(
 			}),
 		});
 		chapterSourcePaths.push(file.path);
+		onProgress?.({
+			phase: "rendering",
+			current: index + 1,
+			total: parsedFiles.length,
+			filePath: file.path,
+		});
+		if ((index + 1) % 10 === 0) {
+			await yieldToEventLoop();
+		}
 	}
 
 	return {
@@ -114,6 +175,10 @@ export async function buildRenderableChapters(
 		skipped,
 		unresolvedImageCount,
 	};
+}
+
+async function yieldToEventLoop(): Promise<void> {
+	await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 0));
 }
 
 function noteMatchesTagQuery(
@@ -138,23 +203,37 @@ function collectTags(cache: CachedMetadata | null): Set<string> {
 
 	if (cache?.tags) {
 		for (const tag of cache.tags) {
-			tags.add(normalizeTag(tag.tag));
+			addTagWithHierarchy(tags, tag.tag);
 		}
 	}
 
 	const frontmatter = cache?.frontmatter as Record<string, unknown> | undefined;
 	const frontmatterTags = frontmatter?.["tags"] ?? frontmatter?.["tag"];
 	if (typeof frontmatterTags === "string") {
-		tags.add(normalizeTag(frontmatterTags));
+		addTagWithHierarchy(tags, frontmatterTags);
 	} else if (Array.isArray(frontmatterTags)) {
 		for (const tag of frontmatterTags) {
 			if (typeof tag === "string") {
-				tags.add(normalizeTag(tag));
+				addTagWithHierarchy(tags, tag);
 			}
 		}
 	}
 
 	return tags;
+}
+
+function addTagWithHierarchy(tags: Set<string>, rawTag: string): void {
+	const normalized = normalizeTag(rawTag);
+	if (normalized.length <= 1) {
+		return;
+	}
+
+	const parts = normalized.replace(/^#/, "").split("/").filter(Boolean);
+	let current = "";
+	for (const part of parts) {
+		current = current.length > 0 ? `${current}/${part}` : part;
+		tags.add(`#${current}`);
+	}
 }
 
 function resolveNoteLinkForExport(
@@ -177,12 +256,19 @@ function resolveNoteLinkForExport(
 		return null;
 	}
 
-	const targetFile = plugin.app.metadataCache.getFirstLinkpathDest(linkpath, sourceFile.path);
-	if (!targetFile) {
-		return null;
+	for (const candidate of buildInternalLinkCandidates(linkpath)) {
+		const targetFile = plugin.app.metadataCache.getFirstLinkpathDest(candidate, sourceFile.path);
+		if (!targetFile) {
+			continue;
+		}
+
+		const href = chapterHrefByPath.get(targetFile.path);
+		if (href) {
+			return href;
+		}
 	}
 
-	return chapterHrefByPath.get(targetFile.path) ?? null;
+	return null;
 }
 
 function isExternalLinkTarget(value: string): boolean {
@@ -206,4 +292,118 @@ function normalizeInternalLinkpath(linkTarget: string): string {
 	}
 
 	return candidate.replace(/^\/+/, "");
+}
+
+function buildInternalLinkCandidates(linkpath: string): string[] {
+	const candidates = new Set<string>();
+	const trimmed = linkpath.trim();
+	if (!trimmed) {
+		return [];
+	}
+
+	for (const base of buildDecodedLinkpathVariants(trimmed)) {
+		const normalized = normalizeLinkpathCandidate(base);
+		if (!normalized) {
+			continue;
+		}
+
+		candidates.add(normalized);
+
+		if (normalized.toLowerCase().endsWith(".md")) {
+			candidates.add(normalized.slice(0, -3));
+		}
+	}
+
+	return [...candidates];
+}
+
+function buildDecodedLinkpathVariants(value: string): string[] {
+	const variants = new Set<string>();
+	variants.add(value);
+
+	const decoded = tryDecodeURIComponent(value);
+	if (decoded && decoded !== value) {
+		variants.add(decoded);
+	}
+
+	// Some sources encode spaces as plus signs in markdown links.
+	const plusAsSpaceEncoded = value.replace(/\+/g, "%20");
+	if (plusAsSpaceEncoded !== value) {
+		variants.add(plusAsSpaceEncoded);
+		const plusDecoded = tryDecodeURIComponent(plusAsSpaceEncoded);
+		if (plusDecoded) {
+			variants.add(plusDecoded);
+		}
+	}
+
+	// Handle accidentally double-encoded paths such as `%2520`.
+	if (decoded) {
+		const decodedTwice = tryDecodeURIComponent(decoded);
+		if (decodedTwice) {
+			variants.add(decodedTwice);
+		}
+	}
+
+	return [...variants];
+}
+
+function normalizeLinkpathCandidate(value: string): string {
+	let candidate = value.trim().replace(/^\/+/, "");
+	if (candidate.startsWith("./")) {
+		candidate = candidate.slice(2);
+	}
+
+	const hashIndex = candidate.indexOf("#");
+	if (hashIndex >= 0) {
+		candidate = candidate.slice(0, hashIndex).trim();
+	}
+
+	const queryIndex = candidate.indexOf("?");
+	if (queryIndex >= 0) {
+		candidate = candidate.slice(0, queryIndex).trim();
+	}
+
+	return candidate;
+}
+
+function tryDecodeURIComponent(value: string): string | null {
+	try {
+		return decodeURIComponent(value);
+	} catch {
+		return null;
+	}
+}
+
+function resolveImageRefForExport(
+	imageHrefByRef: Map<string, string>,
+	imageRef: string
+): string | null {
+	const trimmed = imageRef.trim();
+	if (!trimmed) {
+		return null;
+	}
+
+	const candidates = [trimmed, normalizeImageLinkpathForLookup(trimmed)];
+	for (const candidate of candidates) {
+		if (!candidate) {
+			continue;
+		}
+		const resolved = imageHrefByRef.get(candidate);
+		if (resolved) {
+			return resolved;
+		}
+	}
+
+	return null;
+}
+
+function normalizeImageLinkpathForLookup(imageRef: string): string {
+	const withoutBang = imageRef.startsWith("!") ? imageRef.slice(1) : imageRef;
+	const unwrapped =
+		withoutBang.startsWith("[[") && withoutBang.endsWith("]]")
+			? withoutBang.slice(2, -2)
+			: withoutBang;
+	const withoutPipe = unwrapped.split("|")[0] ?? "";
+	const withoutSubpath = withoutPipe.split("#")[0] ?? "";
+	return withoutSubpath.trim().replace(/^\/+/, "");
 }

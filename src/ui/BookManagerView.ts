@@ -1,0 +1,882 @@
+import {
+	ButtonComponent,
+	ItemView,
+	Notice,
+	TFile,
+	type WorkspaceLeaf,
+} from "obsidian";
+import type VaultBinderPlugin from "../main";
+import { loadBookConfigsFromNotes, persistBookConfigsToNotes } from "../bookConfigNotes";
+import { exportActiveNoteAsEpub } from "../commands/exportActiveNoteAsEpub";
+import {
+	exportBookProfileByIdAsEpub,
+	exportDefaultBookProfileAsEpub,
+} from "../commands/exportBookProfileAsEpub";
+import {
+	exportDefaultStoryBookProfileAsEpub,
+	exportStoryBookProfileByIdAsEpub,
+} from "../commands/exportStoryBookProfileAsEpub";
+import { exportTagSelectionAsEpub } from "../commands/exportTagSelectionAsEpub";
+import type { ExportProgressUpdate, ExportRunOptions } from "../commands/exportProgress";
+import {
+	createNewExportProfile,
+	createNewStoryBookEntry,
+	createNewStoryBookProfile,
+	ensureExportProfiles,
+	type EpubChapterSortMode,
+	type EpubExportProfile,
+	type StoryBookEntry,
+	type StoryBookProfile,
+} from "../settings";
+import { parseStoryNotePaths, resolveStoryBookSelection } from "../epub/storyBookProfile";
+import {
+	getMatchingFilesForTagQuery,
+	normalizeTag,
+	parseTagQuery,
+} from "../epub/tagQuerySelection";
+import { normalizeVaultFolderPath } from "../utils/vaultPaths";
+import { StoryBookProfilePreviewModal } from "./StoryBookProfilePreviewModal";
+import { TagPickerModal, type TagSuggestion } from "./TagPickerModal";
+
+export const BOOK_MANAGER_VIEW_TYPE = "vault-binder-book-manager";
+
+type BookManagerTab = "wiki" | "story";
+
+export class BookManagerView extends ItemView {
+	private activeTab: BookManagerTab = "wiki";
+	private readonly plugin: VaultBinderPlugin;
+	private isBuildRunning = false;
+	private buildProgressFraction = 0;
+	private buildProgressMessage = "No build running.";
+	private buildProgressTextEl: HTMLElement | null = null;
+	private buildProgressBarEl: HTMLProgressElement | null = null;
+
+	constructor(leaf: WorkspaceLeaf, plugin: VaultBinderPlugin) {
+		super(leaf);
+		this.plugin = plugin;
+	}
+
+	getViewType(): string {
+		return BOOK_MANAGER_VIEW_TYPE;
+	}
+
+	getDisplayText(): string {
+		return "Book manager";
+	}
+
+	getIcon(): string {
+		return "library";
+	}
+
+	async onOpen(): Promise<void> {
+		await loadBookConfigsFromNotes(this.plugin);
+		this.render();
+	}
+
+	async onClose(): Promise<void> {
+		this.contentEl.empty();
+	}
+
+	private render(): void {
+		const { contentEl } = this;
+		contentEl.empty();
+		this.buildProgressTextEl = null;
+		this.buildProgressBarEl = null;
+
+		contentEl.createEl("h2", { text: "Book manager" });
+		contentEl.createEl("p", {
+			text: "Manage query-based wiki books and curated story books.",
+		});
+		const outputFolder =
+			normalizeVaultFolderPath(this.plugin.settings.bookOutputFolder) || "vault root";
+		const configFolder =
+			normalizeVaultFolderPath(this.plugin.settings.bookConfigFolder) || "vault root";
+		contentEl.createEl("p", {
+			cls: "vault-binder-book-meta",
+			text: `Ebooks output: ${outputFolder} | Config notes: ${configFolder}`,
+		});
+		this.renderGlobalActions(contentEl);
+		this.renderBuildProgress(contentEl);
+
+		const tabs = contentEl.createDiv({ cls: "vault-binder-book-tabs" });
+		this.renderTabButton(tabs, "Wiki books", "wiki");
+		this.renderTabButton(tabs, "Story books", "story");
+
+		const panel = contentEl.createDiv({ cls: "vault-binder-book-panel" });
+		if (this.activeTab === "wiki") {
+			this.renderWikiBooks(panel);
+		} else {
+			this.renderStoryBooks(panel);
+		}
+	}
+
+	private renderGlobalActions(container: HTMLElement): void {
+		const actions = container.createDiv({ cls: "vault-binder-book-actions" });
+		new ButtonComponent(actions).setButtonText("Build active note").onClick(() => {
+			this.runAction(
+				"Build active note",
+				(options) => exportActiveNoteAsEpub(this.plugin, options),
+				"Failed to build an ebook from the active note."
+			);
+		}).setDisabled(this.isBuildRunning);
+		new ButtonComponent(actions).setButtonText("Build quick tag book").onClick(() => {
+			this.runAction(
+				"Build quick tag book",
+				(options) => exportTagSelectionAsEpub(this.plugin, options),
+				"Failed to build the quick tag selection ebook."
+			);
+		}).setDisabled(this.isBuildRunning);
+		new ButtonComponent(actions).setButtonText("Build default wiki book").onClick(() => {
+			this.runAction(
+				"Build default wiki book",
+				(options) => exportDefaultBookProfileAsEpub(this.plugin, options),
+				"Failed to build the default wiki profile ebook."
+			);
+		}).setDisabled(this.isBuildRunning);
+		new ButtonComponent(actions).setButtonText("Build default story book").onClick(() => {
+			this.runAction(
+				"Build default story book",
+				(options) => exportDefaultStoryBookProfileAsEpub(this.plugin, options),
+				"Failed to build the default story profile ebook."
+			);
+		}).setDisabled(this.isBuildRunning);
+	}
+
+	private renderBuildProgress(container: HTMLElement): void {
+		const panel = container.createDiv({ cls: "vault-binder-build-progress" });
+		this.buildProgressTextEl = panel.createDiv({
+			cls: "vault-binder-build-progress-text",
+			text: this.buildProgressMessage,
+		});
+		this.buildProgressBarEl = panel.createEl("progress", {
+			cls: "vault-binder-build-progress-bar",
+		});
+		this.buildProgressBarEl.max = 1;
+		this.buildProgressBarEl.value = Math.max(0, Math.min(this.buildProgressFraction, 1));
+	}
+
+	private renderTabButton(
+		container: HTMLElement,
+		label: string,
+		tab: BookManagerTab
+	): void {
+		const button = new ButtonComponent(container).setButtonText(label);
+		if (this.activeTab === tab) {
+			button.setCta();
+		}
+		button.onClick(() => {
+			this.activeTab = tab;
+			this.render();
+		});
+	}
+
+	private renderWikiBooks(container: HTMLElement): void {
+		this.renderQuickTagSelectionCard(container);
+
+		const toolbar = container.createDiv({ cls: "vault-binder-book-toolbar" });
+		new ButtonComponent(toolbar).setButtonText("Add wiki profile").onClick(async () => {
+			this.plugin.settings.exportProfiles.push(
+				createNewExportProfile(this.plugin.settings.tagSelectionQuery)
+			);
+			await this.saveAndRender();
+		});
+
+		for (const profile of this.plugin.settings.exportProfiles) {
+			this.renderWikiProfileCard(container, profile);
+		}
+	}
+
+	private renderQuickTagSelectionCard(container: HTMLElement): void {
+		const card = container.createDiv({ cls: "vault-binder-book-card" });
+		card.createEl("h3", { text: "Quick tag selection export" });
+		card.createDiv({
+			cls: "vault-binder-book-meta",
+			text:
+				"Used by the command \"Export tag selection as epub\". Manage full reusable books as profiles below.",
+		});
+
+		const queryTags = parseTagQuery(this.plugin.settings.tagSelectionQuery);
+		const matchingCount =
+			queryTags.length > 0
+				? getMatchingFilesForTagQuery(
+						this.plugin,
+						queryTags,
+						this.plugin.settings.tagSelectionRequireAll
+					).length
+				: 0;
+		card.createDiv({
+			cls: "vault-binder-book-meta",
+			text: `${matchingCount} matched notes`,
+		});
+		if (queryTags.length === 0) {
+			card.createDiv({
+				cls: "vault-binder-book-warning",
+				text: "Tag query is empty.",
+			});
+		}
+		const actions = card.createDiv({ cls: "vault-binder-book-actions" });
+		new ButtonComponent(actions).setButtonText("Build ebook").setCta().onClick(() => {
+			this.runAction(
+				"Build quick tag book",
+				(options) => exportTagSelectionAsEpub(this.plugin, options),
+				"Failed to build the quick tag selection ebook."
+			);
+		}).setDisabled(this.isBuildRunning);
+
+		this.renderTagQueryInput(
+			card,
+			"Tag query",
+			this.plugin.settings.tagSelectionQuery,
+			async (value) => {
+				this.plugin.settings.tagSelectionQuery = value.trim();
+				await this.saveAndRender();
+			}
+		);
+		this.renderToggleInput(
+			card,
+			"Require all tags",
+			this.plugin.settings.tagSelectionRequireAll,
+			async (value) => {
+				this.plugin.settings.tagSelectionRequireAll = value;
+				await this.saveAndRender();
+			}
+		);
+		this.renderSelectInput(
+			card,
+			"Chapter sort",
+			[
+				["path-asc", "Path (a to z)"],
+				["path-desc", "Path (z to a)"],
+				["title-asc", "Title (a to z)"],
+				["title-desc", "Title (z to a)"],
+				["modified-asc", "Modified time (oldest first)"],
+				["modified-desc", "Modified time (newest first)"],
+			],
+			this.plugin.settings.tagSelectionSortMode,
+			async (value) => {
+				this.plugin.settings.tagSelectionSortMode = value as EpubChapterSortMode;
+				await this.saveAndRender();
+			}
+		);
+	}
+
+	private renderWikiProfileCard(
+		container: HTMLElement,
+		profile: EpubExportProfile
+	): void {
+		const card = container.createDiv({ cls: "vault-binder-book-card" });
+		const title = profile.name.trim().length > 0 ? profile.name : profile.id;
+		card.createEl("h3", { text: title });
+
+		const isDefault = profile.id === this.plugin.settings.defaultExportProfileId;
+		const queryTags = parseTagQuery(profile.tagQuery);
+		const matchingCount =
+			queryTags.length > 0
+				? getMatchingFilesForTagQuery(this.plugin, queryTags, profile.requireAllTags).length
+				: 0;
+		card.createDiv({
+			cls: "vault-binder-book-meta",
+			text: `${isDefault ? "Default profile" : "Profile"} | ${matchingCount} matched notes`,
+		});
+		if (queryTags.length === 0) {
+			card.createDiv({
+				cls: "vault-binder-book-warning",
+				text: "Tag query is empty.",
+			});
+		}
+
+		const actions = card.createDiv({ cls: "vault-binder-book-actions" });
+		new ButtonComponent(actions).setButtonText("Build ebook").setCta().onClick(() => {
+			this.runAction(
+				`Build wiki book "${title}"`,
+				(options) => exportBookProfileByIdAsEpub(this.plugin, profile.id, options),
+				`Failed to build ebook for profile "${title}".`
+			);
+		}).setDisabled(this.isBuildRunning);
+		new ButtonComponent(actions)
+			.setButtonText(isDefault ? "Default" : "Set default")
+			.setDisabled(isDefault)
+			.onClick(async () => {
+				this.plugin.settings.defaultExportProfileId = profile.id;
+				await this.saveAndRender();
+			});
+		new ButtonComponent(actions).setButtonText("Duplicate").onClick(async () => {
+			const duplicate = createNewExportProfile(profile.tagQuery);
+			duplicate.name = `${profile.name} copy`.trim();
+			duplicate.requireAllTags = profile.requireAllTags;
+			duplicate.sortMode = profile.sortMode;
+			this.plugin.settings.exportProfiles.push(duplicate);
+			await this.saveAndRender();
+		});
+
+		new ButtonComponent(actions)
+			.setButtonText("Delete")
+			.setWarning()
+			.onClick(async () => {
+				this.plugin.settings.exportProfiles = this.plugin.settings.exportProfiles.filter(
+					(entry) => entry.id !== profile.id
+				);
+				await this.saveAndRender();
+			});
+
+		this.renderTextInput(card, "Name", profile.name, async (value) => {
+			profile.name = value.trim();
+			await this.saveAndRender();
+		});
+		this.renderTagQueryInput(card, "Tag query", profile.tagQuery, async (value) => {
+			profile.tagQuery = value.trim();
+			await this.saveAndRender();
+		});
+		this.renderToggleInput(
+			card,
+			"Require all tags",
+			profile.requireAllTags,
+			async (value) => {
+				profile.requireAllTags = value;
+				await this.saveAndRender();
+			}
+		);
+		this.renderSelectInput(
+			card,
+			"Chapter sort",
+			[
+				["path-asc", "Path (a to z)"],
+				["path-desc", "Path (z to a)"],
+				["title-asc", "Title (a to z)"],
+				["title-desc", "Title (z to a)"],
+				["modified-asc", "Modified time (oldest first)"],
+				["modified-desc", "Modified time (newest first)"],
+			],
+			profile.sortMode,
+			async (value) => {
+				profile.sortMode = value as EpubChapterSortMode;
+				await this.saveAndRender();
+			}
+		);
+	}
+
+	private renderStoryBooks(container: HTMLElement): void {
+		const toolbar = container.createDiv({ cls: "vault-binder-book-toolbar" });
+		new ButtonComponent(toolbar).setButtonText("Add story profile").onClick(async () => {
+			this.plugin.settings.storyBookProfiles.push(createNewStoryBookProfile());
+			await this.saveAndRender();
+		});
+
+		for (const profile of this.plugin.settings.storyBookProfiles) {
+			this.renderStoryProfileCard(container, profile);
+		}
+	}
+
+	private renderStoryProfileCard(
+		container: HTMLElement,
+		profile: StoryBookProfile
+	): void {
+		const card = container.createDiv({ cls: "vault-binder-book-card" });
+		const title = profile.name.trim().length > 0 ? profile.name : profile.id;
+		card.createEl("h3", { text: title });
+
+		const isDefault = profile.id === this.plugin.settings.defaultStoryBookProfileId;
+		card.createDiv({
+			cls: "vault-binder-book-meta",
+			text: isDefault ? "Default story profile" : "Story profile",
+		});
+
+		const actions = card.createDiv({ cls: "vault-binder-book-actions" });
+		new ButtonComponent(actions).setButtonText("Build ebook").setCta().onClick(() => {
+			this.runAction(
+				`Build story book "${title}"`,
+				(options) => exportStoryBookProfileByIdAsEpub(this.plugin, profile.id, options),
+				`Failed to build ebook for story profile "${title}".`
+			);
+		}).setDisabled(this.isBuildRunning);
+		new ButtonComponent(actions)
+			.setButtonText(isDefault ? "Default" : "Set default")
+			.setDisabled(isDefault)
+			.onClick(async () => {
+				this.plugin.settings.defaultStoryBookProfileId = profile.id;
+				await this.saveAndRender();
+			});
+		new ButtonComponent(actions).setButtonText("Preview selection").onClick(() => {
+			const selection = resolveStoryBookSelection(this.plugin, profile);
+			const previewText = this.buildStoryProfilePreviewText(profile, selection);
+			new StoryBookProfilePreviewModal(this.plugin.app, profile.name, previewText).open();
+		});
+		new ButtonComponent(actions).setButtonText("Duplicate").onClick(async () => {
+			const duplicate = createNewStoryBookProfile();
+			duplicate.name = `${profile.name} copy`.trim();
+			duplicate.entries = profile.entries.map((entry) => {
+				const copied = createNewStoryBookEntry();
+				copied.title = entry.title;
+				copied.notePaths = entry.notePaths;
+				return copied;
+			});
+			this.plugin.settings.storyBookProfiles.push(duplicate);
+			await this.saveAndRender();
+		});
+
+		new ButtonComponent(actions)
+			.setButtonText("Delete")
+			.setWarning()
+			.onClick(async () => {
+				this.plugin.settings.storyBookProfiles =
+					this.plugin.settings.storyBookProfiles.filter((entry) => entry.id !== profile.id);
+				await this.saveAndRender();
+			});
+
+		this.renderTextInput(card, "Name", profile.name, async (value) => {
+			profile.name = value.trim();
+			await this.saveAndRender();
+		});
+		const diagnostics = resolveStoryBookSelection(this.plugin, profile);
+		card.createDiv({
+			cls: "vault-binder-book-meta",
+			text: `Resolved chapters: ${diagnostics.files.length} | Missing paths: ${diagnostics.missingPaths.length} | Duplicates ignored: ${diagnostics.duplicateCount} | Empty entries: ${diagnostics.emptyEntryCount}`,
+		});
+		if (diagnostics.missingPaths.length > 0) {
+			const missing = diagnostics.missingPaths.slice(0, 3).join(", ");
+			card.createDiv({
+				cls: "vault-binder-book-warning",
+				text:
+					diagnostics.missingPaths.length > 3
+						? `Missing: ${missing}, ...`
+						: `Missing: ${missing}`,
+			});
+		}
+
+		card.createEl("h4", { text: "Entries" });
+		for (let index = 0; index < profile.entries.length; index += 1) {
+			const entry = profile.entries[index];
+			if (!entry) {
+				continue;
+			}
+			this.renderStoryEntryCard(card, profile, entry, index);
+		}
+
+		new ButtonComponent(card).setButtonText("Add entry").onClick(async () => {
+			profile.entries.push(createNewStoryBookEntry());
+			await this.saveAndRender();
+		});
+	}
+
+	private runAction(
+		actionLabel: string,
+		action: (options: ExportRunOptions) => Promise<void>,
+		errorNotice: string
+	): void {
+		if (this.isBuildRunning) {
+			new Notice("A build is already running.");
+			return;
+		}
+
+		void (async () => {
+			this.isBuildRunning = true;
+			this.setBuildProgress({
+				fraction: 0.01,
+				message: `${actionLabel}: starting...`,
+			});
+			this.render();
+			await this.yieldToUi();
+
+			try {
+				await action({
+					onProgress: (update) => {
+						this.setBuildProgress({
+							fraction: update.fraction,
+							message: `${actionLabel}: ${update.message}`,
+						});
+					},
+				});
+				this.setBuildProgress({
+					fraction: 1,
+					message: `${actionLabel}: completed.`,
+				});
+			} catch (error) {
+				console.error("[vault-binder] Book manager action failed", error);
+				this.setBuildProgress({
+					fraction: 0,
+					message: `${actionLabel}: failed.`,
+				});
+				new Notice(errorNotice);
+			} finally {
+				this.isBuildRunning = false;
+				this.render();
+			}
+		})();
+	}
+
+	private setBuildProgress(update: ExportProgressUpdate): void {
+		this.buildProgressFraction = Math.max(0, Math.min(update.fraction, 1));
+		this.buildProgressMessage = update.message;
+		if (this.buildProgressTextEl) {
+			this.buildProgressTextEl.setText(update.message);
+		}
+		if (this.buildProgressBarEl) {
+			this.buildProgressBarEl.value = this.buildProgressFraction;
+		}
+	}
+
+	private async yieldToUi(): Promise<void> {
+		await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 0));
+	}
+
+	private renderStoryEntryCard(
+		container: HTMLElement,
+		profile: StoryBookProfile,
+		entry: StoryBookEntry,
+		index: number
+	): void {
+		const card = container.createDiv({ cls: "vault-binder-entry-card" });
+		card.createEl("h5", { text: `Entry ${index + 1}` });
+
+		const actions = card.createDiv({ cls: "vault-binder-book-actions" });
+		new ButtonComponent(actions)
+			.setButtonText("Up")
+			.setDisabled(index === 0)
+			.onClick(async () => {
+				const previous = profile.entries[index - 1];
+				const current = profile.entries[index];
+				if (!previous || !current) {
+					return;
+				}
+				profile.entries[index - 1] = current;
+				profile.entries[index] = previous;
+				await this.saveAndRender();
+			});
+		new ButtonComponent(actions)
+			.setButtonText("Down")
+			.setDisabled(index >= profile.entries.length - 1)
+			.onClick(async () => {
+				const next = profile.entries[index + 1];
+				const current = profile.entries[index];
+				if (!next || !current) {
+					return;
+				}
+				profile.entries[index + 1] = current;
+				profile.entries[index] = next;
+				await this.saveAndRender();
+			});
+		new ButtonComponent(actions)
+			.setButtonText("Delete")
+			.setWarning()
+			.onClick(async () => {
+				profile.entries = profile.entries.filter((item) => item.id !== entry.id);
+				await this.saveAndRender();
+			});
+		new ButtonComponent(actions).setButtonText("Add active note").onClick(async () => {
+			const activeFile = this.plugin.app.workspace.getActiveFile();
+			if (!(activeFile instanceof TFile) || activeFile.extension !== "md") {
+				new Notice("Open a Markdown note to add it to this entry.");
+				return;
+			}
+
+			const existing = entry.notePaths.trim();
+			entry.notePaths =
+				existing.length > 0 ? `${existing}\n${activeFile.path}` : activeFile.path;
+			await this.saveAndRender();
+		});
+
+		this.renderTextInput(card, "Entry title", entry.title, async (value) => {
+			entry.title = value.trim();
+			await this.saveAndRender();
+		});
+		this.renderTextAreaInput(card, "Note paths", entry.notePaths, async (value) => {
+			entry.notePaths = value.trim();
+			await this.saveAndRender();
+		});
+		const listedNotes = parseStoryNotePaths(entry.notePaths).length;
+		card.createDiv({
+			cls: "vault-binder-book-meta",
+			text: `${listedNotes} listed note${listedNotes === 1 ? "" : "s"}`,
+		});
+	}
+
+	private renderTagQueryInput(
+		container: HTMLElement,
+		label: string,
+		value: string,
+		onSave: (value: string) => Promise<void>
+	): void {
+		const availableTags = this.getKnownTags();
+		const row = container.createDiv({ cls: "vault-binder-field" });
+		row.createEl("label", { text: label });
+
+		const input = row.createEl("input", { type: "text" });
+		const listId = `vault-binder-tag-list-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+		input.setAttr("list", listId);
+		input.value = value;
+		input.addEventListener("blur", () => {
+			void onSave(input.value);
+		});
+		input.addEventListener("keydown", (event) => {
+			if (event.key !== "Enter") {
+				return;
+			}
+			event.preventDefault();
+			input.blur();
+		});
+
+		const datalist = row.createEl("datalist");
+		datalist.id = listId;
+		for (const tag of availableTags) {
+			const option = datalist.createEl("option");
+			option.value = tag.tag;
+		}
+
+		if (availableTags.length === 0) {
+			container.createDiv({
+				cls: "vault-binder-book-meta",
+				text: "No indexed tags found yet. Open notes once so Obsidian can index their tags.",
+			});
+			return;
+		}
+
+		const pickerActions = container.createDiv({ cls: "vault-binder-book-actions" });
+		new ButtonComponent(pickerActions).setButtonText("Add tag from vault").onClick(() => {
+			new TagPickerModal(this.plugin.app, availableTags, (selectedTag) => {
+				const mergedQuery = this.appendTagToQuery(input.value, selectedTag);
+				input.value = mergedQuery;
+				void onSave(mergedQuery);
+			}).open();
+		});
+	}
+
+	private renderTextInput(
+		container: HTMLElement,
+		label: string,
+		value: string,
+		onSave: (value: string) => Promise<void>
+	): void {
+		const row = container.createDiv({ cls: "vault-binder-field" });
+		row.createEl("label", { text: label });
+		const input = row.createEl("input", { type: "text" });
+		input.value = value;
+		input.addEventListener("blur", () => {
+			void onSave(input.value);
+		});
+	}
+
+	private renderTextAreaInput(
+		container: HTMLElement,
+		label: string,
+		value: string,
+		onSave: (value: string) => Promise<void>
+	): void {
+		const row = container.createDiv({ cls: "vault-binder-field" });
+		row.createEl("label", { text: label });
+		const textArea = row.createEl("textarea");
+		textArea.value = value;
+		textArea.rows = 3;
+		textArea.addEventListener("blur", () => {
+			void onSave(textArea.value);
+		});
+	}
+
+	private renderToggleInput(
+		container: HTMLElement,
+		label: string,
+		value: boolean,
+		onSave: (value: boolean) => Promise<void>
+	): void {
+		const row = container.createDiv({ cls: "vault-binder-field vault-binder-field-inline" });
+		row.createEl("label", { text: label });
+		const input = row.createEl("input", { type: "checkbox" });
+		input.checked = value;
+		input.addEventListener("change", () => {
+			void onSave(input.checked);
+		});
+	}
+
+	private renderSelectInput(
+		container: HTMLElement,
+		label: string,
+		options: Array<[string, string]>,
+		value: string,
+		onSave: (value: string) => Promise<void>
+	): void {
+		const row = container.createDiv({ cls: "vault-binder-field" });
+		row.createEl("label", { text: label });
+		const select = row.createEl("select");
+		for (const [optionValue, optionLabel] of options) {
+			const option = select.createEl("option");
+			option.value = optionValue;
+			option.text = optionLabel;
+		}
+		select.value = value;
+		select.addEventListener("change", () => {
+			void onSave(select.value);
+		});
+	}
+
+	private async saveAndRender(): Promise<void> {
+		ensureExportProfiles(this.plugin.settings);
+		await this.plugin.saveSettings();
+		await persistBookConfigsToNotes(this.plugin);
+		this.render();
+	}
+
+	private getKnownTags(): TagSuggestion[] {
+		const directNoteCountByTag = new Map<string, number>();
+		const noteCountByTag = new Map<string, number>();
+		for (const file of this.plugin.app.vault.getMarkdownFiles()) {
+			const fileTags = this.getFileTags(file);
+			if (fileTags.size === 0) {
+				continue;
+			}
+			const hierarchicalTags = new Set<string>();
+
+			for (const tag of fileTags) {
+				this.incrementTagCount(directNoteCountByTag, tag);
+				for (const expandedTag of this.expandHierarchicalTag(tag)) {
+					hierarchicalTags.add(expandedTag);
+				}
+			}
+
+			for (const tag of hierarchicalTags) {
+				this.incrementTagCount(noteCountByTag, tag);
+			}
+		}
+
+		return [...noteCountByTag.entries()]
+			.map(([tag, noteCount]) => {
+				const depth = Math.max(0, tag.replace(/^#/, "").split("/").length - 1);
+				return {
+					tag,
+					noteCount,
+					directNoteCount: directNoteCountByTag.get(tag) ?? 0,
+					depth,
+				};
+			})
+			.sort((left, right) => left.tag.localeCompare(right.tag));
+	}
+
+	private appendTagToQuery(rawQuery: string, tag: string): string {
+		const existing = parseTagQuery(rawQuery);
+		const normalized = tag.startsWith("#") ? tag.toLowerCase() : `#${tag.toLowerCase()}`;
+		if (!existing.includes(normalized)) {
+			existing.push(normalized);
+		}
+		return existing.join(" ");
+	}
+
+	private getFileTags(file: TFile): Set<string> {
+		const tags = new Set<string>();
+		const cache = this.plugin.app.metadataCache.getFileCache(file);
+		if (!cache) {
+			return tags;
+		}
+
+		if (cache.tags) {
+			for (const tagRef of cache.tags) {
+				const normalized = normalizeTag(tagRef.tag);
+				if (normalized.length > 0) {
+					tags.add(normalized);
+				}
+			}
+		}
+
+		const frontmatter = cache.frontmatter as Record<string, unknown> | undefined;
+		this.collectFrontmatterTags(frontmatter?.tags, tags);
+		return tags;
+	}
+
+	private collectFrontmatterTags(rawValue: unknown, tags: Set<string>): void {
+		if (typeof rawValue === "string") {
+			const normalized = normalizeTag(rawValue);
+			if (normalized.length > 0) {
+				tags.add(normalized);
+			}
+			return;
+		}
+
+		if (!Array.isArray(rawValue)) {
+			return;
+		}
+
+		for (const item of rawValue) {
+			if (typeof item !== "string") {
+				continue;
+			}
+			const normalized = normalizeTag(item);
+			if (normalized.length > 0) {
+				tags.add(normalized);
+			}
+		}
+	}
+
+	private expandHierarchicalTag(tag: string): string[] {
+		const normalized = normalizeTag(tag);
+		if (normalized.length <= 1) {
+			return [];
+		}
+
+		const parts = normalized.replace(/^#/, "").split("/").filter(Boolean);
+		const expanded: string[] = [];
+		let current = "";
+
+		for (const part of parts) {
+			current = current.length > 0 ? `${current}/${part}` : part;
+			expanded.push(`#${current}`);
+		}
+
+		return expanded;
+	}
+
+	private incrementTagCount(countByTag: Map<string, number>, tag: string): void {
+		const current = countByTag.get(tag) ?? 0;
+		countByTag.set(tag, current + 1);
+	}
+
+	private buildStoryProfilePreviewText(
+		profile: StoryBookProfile,
+		selection: ReturnType<typeof resolveStoryBookSelection>
+	): string {
+		const lines: string[] = [];
+		lines.push("Summary");
+		lines.push(`Entries: ${profile.entries.length}`);
+		lines.push(`Resolved chapters: ${selection.files.length}`);
+		lines.push(`Missing paths: ${selection.missingPaths.length}`);
+		lines.push(`Duplicate paths ignored: ${selection.duplicateCount}`);
+		lines.push(`Empty entries: ${selection.emptyEntryCount}`);
+		lines.push("");
+		lines.push("Chapters (ordered)");
+
+		if (selection.files.length === 0) {
+			lines.push("(none)");
+		} else {
+			for (let index = 0; index < selection.files.length; index += 1) {
+				const file = selection.files[index];
+				if (!file) {
+					continue;
+				}
+				const chapterTitle = selection.chapterTitleByPath.get(file.path) ?? file.basename;
+				lines.push(`${index + 1}. ${chapterTitle} (${file.path})`);
+			}
+		}
+
+		if (selection.missingPaths.length > 0) {
+			lines.push("");
+			lines.push("Missing paths");
+			for (const path of selection.missingPaths) {
+				lines.push(`- ${path}`);
+			}
+		}
+
+		return lines.join("\n");
+	}
+}
+
+export async function openBookManagerView(plugin: VaultBinderPlugin): Promise<void> {
+	const { workspace } = plugin.app;
+	let leaf = workspace
+		.getLeavesOfType(BOOK_MANAGER_VIEW_TYPE)
+		.find((candidate) => candidate.getRoot() === workspace.rootSplit);
+	if (!leaf) {
+		leaf = workspace.getLeaf(true);
+		await leaf.setViewState({
+			type: BOOK_MANAGER_VIEW_TYPE,
+			active: true,
+		});
+	}
+
+	await workspace.revealLeaf(leaf);
+}

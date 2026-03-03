@@ -18,7 +18,7 @@ export function registerCommands(plugin: VaultBinderPlugin): void {
 	plugin.addCommand({
 		id: "open-book-manager",
 		name: "Open book manager",
-		callback: () => openBookManager(plugin),
+		callback: async () => openBookManager(plugin),
 	});
 
 	if (plugin.settings.enableFancyStoryAnalyzer) {

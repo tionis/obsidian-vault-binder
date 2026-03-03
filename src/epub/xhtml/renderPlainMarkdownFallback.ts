@@ -1,5 +1,6 @@
 export interface PlainMarkdownRenderOptions {
 	resolveNoteLink?: (linkTarget: string) => string | null;
+	resolveImageRef?: (imageRef: string) => string | null;
 }
 
 export function renderPlainMarkdownFallbackAsXhtml(
@@ -25,8 +26,9 @@ ul, ol { margin: 0 0 0.8rem 1.4rem; padding: 0; }
 li + li { margin-top: 0.25rem; }
 blockquote { border-left: 3px solid #b8bec6; color: #3a4148; margin: 0 0 0.9rem 0; padding: 0.1rem 0 0.1rem 0.9rem; }
 pre { background: #f8f9fb; border: 1px solid #d8dde3; font-family: "Courier New", Courier, monospace; font-size: 0.92rem; margin: 0 0 0.9rem 0; overflow-x: auto; padding: 0.9rem; white-space: pre-wrap; word-break: break-word; }
-code { background: #f3f6f9; border-radius: 3px; padding: 0.05rem 0.25rem; }
-table { border-collapse: collapse; margin: 0 0 1rem 0; width: 100%; }
+	code { background: #f3f6f9; border-radius: 3px; padding: 0.05rem 0.25rem; }
+	img { height: auto; max-width: 100%; }
+	table { border-collapse: collapse; margin: 0 0 1rem 0; width: 100%; }
 th, td { border: 1px solid #cfd5dc; padding: 0.25rem 0.45rem; text-align: left; vertical-align: top; }
 hr { border: 0; border-top: 1px solid #cfd5dc; margin: 1rem 0; }
 a { color: #1f5b99; text-decoration: underline; }
@@ -95,6 +97,9 @@ function renderMarkdownBlocks(
 
 		if (isUnorderedListLine(line)) {
 			const { html, consumed } = renderList(lines.slice(index), options, "ul");
+			if (consumed <= 0) {
+				continue;
+			}
 			blocks.push(html);
 			index += consumed - 1;
 			continue;
@@ -102,6 +107,9 @@ function renderMarkdownBlocks(
 
 		if (isOrderedListLine(line)) {
 			const { html, consumed } = renderList(lines.slice(index), options, "ol");
+			if (consumed <= 0) {
+				continue;
+			}
 			blocks.push(html);
 			index += consumed - 1;
 			continue;
@@ -147,13 +155,13 @@ function renderList(
 		const line = lines[consumed] ?? "";
 		const matched =
 			type === "ul"
-				? line.match(/^\s*[-*+]\s+(.+)$/)
-				: line.match(/^\s*\d+\.\s+(.+)$/);
-		if (!matched?.[1]) {
+				? line.match(/^\s*[-*+]\s*(.*)$/)
+				: line.match(/^\s*\d+\.\s*(.*)$/);
+		if (!matched) {
 			break;
 		}
 
-		items.push(`<li>${renderInlineMarkdown(matched[1].trim(), options)}</li>`);
+		items.push(`<li>${renderInlineMarkdown((matched[1] ?? "").trim(), options)}</li>`);
 		consumed += 1;
 	}
 
@@ -194,6 +202,7 @@ function renderTable(
 	const headerCells = parseTableRow(lines[0] ?? "");
 	let consumed = 2;
 	const bodyRows: string[][] = [];
+	const normalizedHeaderCells = normalizeTableRowCells(headerCells ?? [], (headerCells ?? []).length);
 
 	while (consumed < lines.length) {
 		const rowLine = lines[consumed] ?? "";
@@ -204,11 +213,11 @@ function renderTable(
 		if (!rowCells) {
 			break;
 		}
-		bodyRows.push(rowCells);
+		bodyRows.push(normalizeTableRowCells(rowCells, normalizedHeaderCells.length));
 		consumed += 1;
 	}
 
-	const headerHtml = (headerCells ?? [])
+	const headerHtml = normalizedHeaderCells
 		.map((cell) => `<th>${renderInlineMarkdown(cell, options)}</th>`)
 		.join("");
 	const bodyHtml = bodyRows
@@ -229,7 +238,7 @@ function renderInlineMarkdown(
 	options: PlainMarkdownRenderOptions
 ): string {
 	const tokenRegex =
-		/\[([^\]]+)\]\(([^)]+)\)|\[\[([^\]]+)\]\]|(https?:\/\/[^\s<]+)/g;
+		/!\[([^\]]*)\]\(([^)]+)\)|!\[\[([^\]]+)\]\]|\[([^\]]+)\]\(([^)]+)\)|\[\[([^\]]+)\]\]|(https?:\/\/[^\s<]+)/g;
 	let result = "";
 	let lastIndex = 0;
 	let match: RegExpExecArray | null = null;
@@ -237,19 +246,41 @@ function renderInlineMarkdown(
 	while ((match = tokenRegex.exec(text)) !== null) {
 		const start = match.index;
 		const fullMatch = match[0] ?? "";
-		result += escapeHtml(text.slice(lastIndex, start));
+		result += renderInlinePlainText(text.slice(lastIndex, start));
 
-		if (match[1] && match[2]) {
-			const label = match[1].trim();
-			const target = match[2].trim();
+		if (typeof match[1] === "string" && typeof match[2] === "string") {
+			const altText = match[1].trim();
+			const target = normalizeMarkdownImageTarget(match[2]);
+			const source = resolveImageTarget(target, options);
+			if (source) {
+				result += `<img src="${escapeHtml(source)}" alt="${escapeHtml(altText)}" />`;
+			} else {
+				const fallbackLabel = altText.length > 0 ? altText : target;
+				result += `<span class="vb-unresolved-link">${escapeHtml(fallbackLabel)}</span>`;
+			}
+		} else if (match[3]) {
+			const inner = match[3].trim();
+			const aliasIndex = inner.indexOf("|");
+			const target = (aliasIndex >= 0 ? inner.slice(0, aliasIndex) : inner).trim();
+			const alias = (aliasIndex >= 0 ? inner.slice(aliasIndex + 1) : "").trim();
+			const altText = deriveWikiImageAltText(target, alias);
+			const source = resolveImageTarget(inner, options) ?? resolveImageTarget(target, options);
+			if (source) {
+				result += `<img src="${escapeHtml(source)}" alt="${escapeHtml(altText)}" />`;
+			} else {
+				result += `<span class="vb-unresolved-link">${escapeHtml(altText)}</span>`;
+			}
+		} else if (match[4] && match[5]) {
+			const label = match[4].trim();
+			const target = normalizeMarkdownImageTarget(match[5]);
 			const href = resolveLinkTarget(target, options);
 			if (href) {
 				result += `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
 			} else {
 				result += `<span class="vb-unresolved-link">${escapeHtml(label)}</span>`;
 			}
-		} else if (match[3]) {
-			const inner = match[3].trim();
+		} else if (match[6]) {
+			const inner = match[6].trim();
 			const aliasIndex = inner.indexOf("|");
 			const target = (aliasIndex >= 0 ? inner.slice(0, aliasIndex) : inner).trim();
 			const label = (aliasIndex >= 0 ? inner.slice(aliasIndex + 1) : inner).trim() || target;
@@ -259,17 +290,17 @@ function renderInlineMarkdown(
 			} else {
 				result += `<span class="vb-unresolved-link">${escapeHtml(label)}</span>`;
 			}
-		} else if (match[4]) {
-			const url = match[4].trim();
+		} else if (match[7]) {
+			const url = match[7].trim();
 			result += `<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`;
 		} else {
-			result += escapeHtml(fullMatch);
+			result += renderInlinePlainText(fullMatch);
 		}
 
 		lastIndex = start + fullMatch.length;
 	}
 
-	result += escapeHtml(text.slice(lastIndex));
+	result += renderInlinePlainText(text.slice(lastIndex));
 	return result;
 }
 
@@ -289,6 +320,22 @@ function resolveLinkTarget(
 	return options.resolveNoteLink?.(trimmed) ?? null;
 }
 
+function resolveImageTarget(
+	target: string,
+	options: PlainMarkdownRenderOptions
+): string | null {
+	const trimmed = normalizeInlineLinkTarget(target);
+	if (!trimmed) {
+		return null;
+	}
+
+	if (/^(https?:\/\/|data:image\/)/i.test(trimmed)) {
+		return trimmed;
+	}
+
+	return options.resolveImageRef?.(trimmed) ?? null;
+}
+
 function normalizeInlineLinkTarget(value: string): string {
 	let target = value.trim();
 	if (target.startsWith("<") && target.endsWith(">")) {
@@ -296,6 +343,89 @@ function normalizeInlineLinkTarget(value: string): string {
 	}
 
 	return target;
+}
+
+function renderInlinePlainText(text: string): string {
+	if (!text) {
+		return "";
+	}
+
+	const tokenRegex = /(`[^`\n]+`|\*\*[^*\n]+?\*\*|__[^_\n]+?__)/g;
+	let result = "";
+	let lastIndex = 0;
+	let match: RegExpExecArray | null = null;
+
+	while ((match = tokenRegex.exec(text)) !== null) {
+		const start = match.index;
+		const token = match[0] ?? "";
+		result += escapeHtml(text.slice(lastIndex, start));
+
+		if (token.startsWith("`") && token.endsWith("`")) {
+			result += `<code>${escapeHtml(token.slice(1, -1))}</code>`;
+		} else if (
+			(token.startsWith("**") && token.endsWith("**")) ||
+			(token.startsWith("__") && token.endsWith("__"))
+		) {
+			result += `<strong>${escapeHtml(token.slice(2, -2))}</strong>`;
+		} else {
+			result += escapeHtml(token);
+		}
+
+		lastIndex = start + token.length;
+	}
+
+	result += escapeHtml(text.slice(lastIndex));
+	return result;
+}
+
+function deriveWikiImageAltText(target: string, alias: string): string {
+	const trimmedAlias = alias.trim();
+	if (trimmedAlias && !isImageDimensionAlias(trimmedAlias)) {
+		return trimmedAlias;
+	}
+
+	return target.trim();
+}
+
+function isImageDimensionAlias(value: string): boolean {
+	return /^\d+(x\d+)?$/.test(value);
+}
+
+function normalizeMarkdownImageTarget(value: string): string {
+	const trimmed = value.trim();
+	if (!trimmed) {
+		return "";
+	}
+
+	if (trimmed.startsWith("<")) {
+		const closeIndex = trimmed.indexOf(">");
+		if (closeIndex > 0) {
+			return trimmed.slice(1, closeIndex).trim();
+		}
+	}
+
+	const titleSuffixMatch = trimmed.match(/^(.*?)(?:\s+("[^"]*"|'[^']*'))\s*$/);
+	if (titleSuffixMatch?.[1]) {
+		return titleSuffixMatch[1].trim();
+	}
+
+	return trimmed;
+}
+
+function cleanTableCell(value: string): string {
+	return value.replace(/\\\|/g, "|").trim();
+}
+
+function normalizeTableRowCells(cells: string[], columnCount: number): string[] {
+	if (columnCount <= 0 || cells.length === columnCount) {
+		return cells;
+	}
+
+	if (cells.length < columnCount) {
+		return [...cells, ...Array.from({ length: columnCount - cells.length }, () => "")];
+	}
+
+	return cells.slice(0, columnCount);
 }
 
 function startsNewBlock(
@@ -357,10 +487,29 @@ function parseTableRow(line: string): string[] | null {
 		return null;
 	}
 
-	return trimmed
-		.slice(1, -1)
-		.split("|")
-		.map((cell) => cell.trim());
+	const content = trimmed.slice(1, -1);
+	const cells: string[] = [];
+	let current = "";
+	let escaped = false;
+
+	for (let index = 0; index < content.length; index += 1) {
+		const char = content[index];
+		if (char === "\\") {
+			escaped = !escaped;
+			current += char;
+			continue;
+		}
+		if (char === "|" && !escaped) {
+			cells.push(cleanTableCell(current));
+			current = "";
+			continue;
+		}
+		escaped = false;
+		current += char;
+	}
+
+	cells.push(cleanTableCell(current));
+	return cells;
 }
 
 function stripFrontmatter(markdown: string): string {

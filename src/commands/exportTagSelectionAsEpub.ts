@@ -1,11 +1,17 @@
-import { Notice, normalizePath } from "obsidian";
+import { Notice } from "obsidian";
 import type VaultBinderPlugin from "../main";
-import { buildEpubBook } from "../epub/buildEpubBook";
+import { buildEpubBookAsync } from "../epub/buildEpubBook";
 import { sortMarkdownFilesForExport } from "../epub/chapterSorting";
 import { commitExportVersion, getPendingExportVersion } from "../epub/exportVersioning";
 import { buildRenderableChapters, getMatchingFilesForTagQuery, parseTagQuery } from "../epub/tagQuerySelection";
+import { getNextAvailableVersionedEpubPath, sanitizeFileName } from "../utils/vaultPaths";
+import { reportExportProgress, type ExportRunOptions } from "./exportProgress";
 
-export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promise<void> {
+export async function exportTagSelectionAsEpub(
+	plugin: VaultBinderPlugin,
+	options: ExportRunOptions = {}
+): Promise<void> {
+	reportExportProgress(options, "Preparing quick tag export", 0.02);
 	const queryTags = parseTagQuery(plugin.settings.tagSelectionQuery);
 	const requireAllTags = plugin.settings.tagSelectionRequireAll;
 	if (queryTags.length === 0) {
@@ -13,6 +19,7 @@ export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promi
 		return;
 	}
 
+	reportExportProgress(options, "Finding matching notes", 0.08);
 	const matchingFiles = getMatchingFilesForTagQuery(plugin, queryTags, requireAllTags);
 	if (matchingFiles.length === 0) {
 		new Notice("No notes matched the configured tag selection query.");
@@ -23,9 +30,27 @@ export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promi
 		matchingFiles,
 		plugin.settings.tagSelectionSortMode
 	);
+	reportExportProgress(options, "Reading and rendering notes", 0.1);
 	const { chapters, assets, skipped, unresolvedImageCount } = await buildRenderableChapters(
 		plugin,
-		sortedFiles
+		sortedFiles,
+		{
+			onProgress: (progress) => {
+				const phaseTotal = Math.max(progress.total, 1);
+				const totalSteps = phaseTotal * 2;
+				const completedSteps =
+					(progress.phase === "reading" ? 0 : phaseTotal) +
+					Math.min(progress.current, phaseTotal);
+				const fraction = 0.1 + (completedSteps / totalSteps) * 0.7;
+				const phaseLabel =
+					progress.phase === "reading" ? "Reading notes" : "Rendering chapters";
+				reportExportProgress(
+					options,
+					`${phaseLabel} (${Math.min(completedSteps, totalSteps)}/${totalSteps})`,
+					fraction
+				);
+			},
+		}
 	);
 
 	if (chapters.length === 0) {
@@ -36,7 +61,8 @@ export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promi
 	const versionKey = `query:${queryTags.slice().sort().join(",")}`;
 	const version = getPendingExportVersion(plugin, versionKey);
 	const collectionTitle = buildCollectionTitle(queryTags, version);
-	const epubBytes = buildEpubBook({
+	reportExportProgress(options, "Packing EPUB", 0.85);
+	const epubBytes = await buildEpubBookAsync({
 		title: collectionTitle,
 		chapters,
 		assets,
@@ -47,11 +73,12 @@ export async function exportTagSelectionAsEpub(plugin: VaultBinderPlugin): Promi
 	const outputPath = await getNextAvailableCollectionPath(
 		plugin,
 		queryTags,
-		version,
-		plugin.settings.tagSelectionOutputFolder
+		version
 	);
+	reportExportProgress(options, "Writing output file", 0.95);
 	await plugin.app.vault.adapter.writeBinary(outputPath, toArrayBuffer(epubBytes));
 	await commitExportVersion(plugin, versionKey, version);
+	reportExportProgress(options, "Quick tag export complete", 1);
 
 	const skippedSuffix = skipped > 0 ? ` (${skipped} skipped)` : "";
 	const unresolvedImageSuffix =
@@ -68,58 +95,21 @@ function buildCollectionTitle(queryTags: string[], version: number): string {
 async function getNextAvailableCollectionPath(
 	plugin: VaultBinderPlugin,
 	queryTags: string[],
-	version: number,
-	outputFolderRaw: string
+	version: number
 ): Promise<string> {
-	const outputFolder = normalizeOutputFolder(outputFolderRaw);
-	if (outputFolder.length > 0) {
-		await ensureFolderPath(plugin, outputFolder);
-	}
-
 	const queryLabel = queryTags
 		.map((tag) => tag.replace(/^#/, ""))
 		.join("-");
-	const baseName = sanitizeFileName(queryLabel.length > 0 ? queryLabel : "collection");
-	const prefix = outputFolder.length > 0 ? `${outputFolder}/vault-binder-${baseName}` : `vault-binder-${baseName}`;
-	const preferredPath = normalizePath(`${prefix}-v${version}.epub`);
-
-	if (!(await plugin.app.vault.adapter.exists(preferredPath))) {
-		return preferredPath;
-	}
-
-	for (let index = 2; index < 1000; index += 1) {
-		const candidate = normalizePath(`${prefix}-${index}.epub`);
-		if (!(await plugin.app.vault.adapter.exists(candidate))) {
-			return candidate;
-		}
-	}
-
-	return normalizePath(`${prefix}-${Date.now()}.epub`);
-}
-
-async function ensureFolderPath(plugin: VaultBinderPlugin, folderPath: string): Promise<void> {
-	const segments = folderPath.split("/").filter(Boolean);
-	let current = "";
-
-	for (const segment of segments) {
-		current = current.length > 0 ? `${current}/${segment}` : segment;
-		const normalized = normalizePath(current);
-		if (await plugin.app.vault.adapter.exists(normalized)) {
-			continue;
-		}
-
-		await plugin.app.vault.adapter.mkdir(normalized);
-	}
-}
-
-function normalizeOutputFolder(value: string): string {
-	const trimmed = value.trim().replace(/^\/+|\/+$/g, "");
-	return trimmed.length > 0 ? normalizePath(trimmed) : "";
-}
-
-function sanitizeFileName(value: string): string {
-	const sanitized = value.replace(/[\\/:*?"<>|]/g, "-").trim();
-	return sanitized.length > 0 ? sanitized : "vault-binder-collection";
+	const baseSuffix = sanitizeFileName(
+		queryLabel.length > 0 ? queryLabel : "collection",
+		"collection"
+	);
+	return getNextAvailableVersionedEpubPath(plugin, {
+		outputFolder: plugin.settings.bookOutputFolder,
+		baseName: `vault-binder-${baseSuffix}`,
+		version,
+		fallbackBaseName: "vault-binder-collection",
+	});
 }
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {

@@ -1,21 +1,29 @@
-import { Notice, SuggestModal, normalizePath } from "obsidian";
+import { Notice, SuggestModal } from "obsidian";
 import type VaultBinderPlugin from "../main";
 import type { StoryBookProfile } from "../settings";
-import { buildEpubBook } from "../epub/buildEpubBook";
+import { buildEpubBookAsync } from "../epub/buildEpubBook";
 import { commitExportVersion, getPendingExportVersion } from "../epub/exportVersioning";
 import { resolveStoryBookSelection } from "../epub/storyBookProfile";
 import { buildRenderableChapters } from "../epub/tagQuerySelection";
+import { getNextAvailableVersionedEpubPath, normalizeVaultFolderPath } from "../utils/vaultPaths";
+import { reportExportProgress, type ExportRunOptions } from "./exportProgress";
 
-export async function exportStoryBookProfileAsEpub(plugin: VaultBinderPlugin): Promise<void> {
+export async function exportStoryBookProfileAsEpub(
+	plugin: VaultBinderPlugin,
+	options: ExportRunOptions = {}
+): Promise<void> {
 	const profile = await selectStoryProfile(plugin);
 	if (!profile) {
 		return;
 	}
 
-	await exportUsingStoryProfile(plugin, profile);
+	await exportUsingStoryProfile(plugin, profile, options);
 }
 
-export async function exportDefaultStoryBookProfileAsEpub(plugin: VaultBinderPlugin): Promise<void> {
+export async function exportDefaultStoryBookProfileAsEpub(
+	plugin: VaultBinderPlugin,
+	options: ExportRunOptions = {}
+): Promise<void> {
 	const profile = plugin.settings.storyBookProfiles.find(
 		(entry) => entry.id === plugin.settings.defaultStoryBookProfileId
 	);
@@ -24,18 +32,34 @@ export async function exportDefaultStoryBookProfileAsEpub(plugin: VaultBinderPlu
 		return;
 	}
 
-	await exportUsingStoryProfile(plugin, profile);
+	await exportUsingStoryProfile(plugin, profile, options);
+}
+
+export async function exportStoryBookProfileByIdAsEpub(
+	plugin: VaultBinderPlugin,
+	profileId: string,
+	options: ExportRunOptions = {}
+): Promise<void> {
+	const profile = plugin.settings.storyBookProfiles.find((entry) => entry.id === profileId);
+	if (!profile) {
+		new Notice("Selected story profile was not found.");
+		return;
+	}
+
+	await exportUsingStoryProfile(plugin, profile, options);
 }
 
 async function exportUsingStoryProfile(
 	plugin: VaultBinderPlugin,
-	profile: StoryBookProfile
+	profile: StoryBookProfile,
+	options: ExportRunOptions
 ): Promise<void> {
 	if (profile.name.trim().length === 0) {
 		new Notice(`Story profile "${profile.id}" has no name.`);
 		return;
 	}
 
+	reportExportProgress(options, `Resolving story selection for "${profile.name}"`, 0.08);
 	const { files, chapterTitleByPath, missingPaths, duplicateCount, emptyEntryCount } =
 		resolveStoryBookSelection(plugin, profile);
 	if (files.length === 0) {
@@ -45,8 +69,25 @@ async function exportUsingStoryProfile(
 		return;
 	}
 
+	reportExportProgress(options, `Reading and rendering "${profile.name}"`, 0.1);
 	const { chapters, chapterSourcePaths, assets, skipped, unresolvedImageCount } =
-		await buildRenderableChapters(plugin, files);
+		await buildRenderableChapters(plugin, files, {
+			onProgress: (progress) => {
+				const phaseTotal = Math.max(progress.total, 1);
+				const totalSteps = phaseTotal * 2;
+				const completedSteps =
+					(progress.phase === "reading" ? 0 : phaseTotal) +
+					Math.min(progress.current, phaseTotal);
+				const fraction = 0.1 + (completedSteps / totalSteps) * 0.7;
+				const phaseLabel =
+					progress.phase === "reading" ? "Reading notes" : "Rendering chapters";
+				reportExportProgress(
+					options,
+					`${phaseLabel} (${Math.min(completedSteps, totalSteps)}/${totalSteps})`,
+					fraction
+				);
+			},
+		});
 	if (chapters.length === 0) {
 		new Notice(`Matched ${files.length} notes for "${profile.name}", but none contained renderable content.`);
 		return;
@@ -57,7 +98,8 @@ async function exportUsingStoryProfile(
 	const versionKey = `story-profile:${profile.id}`;
 	const version = getPendingExportVersion(plugin, versionKey);
 	const title = `${profile.name} v${version}`;
-	const epubBytes = buildEpubBook({
+	reportExportProgress(options, `Packing "${profile.name}"`, 0.85);
+	const epubBytes = await buildEpubBookAsync({
 		title,
 		chapters,
 		assets,
@@ -66,8 +108,10 @@ async function exportUsingStoryProfile(
 	});
 
 	const outputPath = await getNextAvailableStoryProfilePath(plugin, profile, version);
+	reportExportProgress(options, "Writing output file", 0.95);
 	await plugin.app.vault.adapter.writeBinary(outputPath, toArrayBuffer(epubBytes));
 	await commitExportVersion(plugin, versionKey, version);
+	reportExportProgress(options, `Story profile "${profile.name}" complete`, 1);
 
 	const skippedSuffix = skipped > 0 ? ` (${skipped} skipped)` : "";
 	const unresolvedImageSuffix =
@@ -119,7 +163,7 @@ class StoryProfileSuggestModal extends SuggestModal<StoryBookProfile> {
 		}
 
 		return this.plugin.settings.storyBookProfiles.filter((profile) => {
-			const text = `${profile.name} ${profile.outputFolder}`.toLowerCase();
+			const text = profile.name.toLowerCase();
 			return text.includes(normalizedQuery);
 		});
 	}
@@ -136,7 +180,7 @@ class StoryProfileSuggestModal extends SuggestModal<StoryBookProfile> {
 		const details = [
 			`${profile.entries.length} entries`,
 			`${chapterCount} listed notes`,
-			profile.outputFolder.length > 0 ? profile.outputFolder : "vault root",
+			describeGlobalOutputFolder(this.plugin),
 		];
 		el.createEl("small", { text: details.join(" | ") });
 	}
@@ -158,50 +202,17 @@ async function getNextAvailableStoryProfilePath(
 	profile: StoryBookProfile,
 	version: number
 ): Promise<string> {
-	const outputFolder = normalizeOutputFolder(profile.outputFolder);
-	if (outputFolder.length > 0) {
-		await ensureFolderPath(plugin, outputFolder);
-	}
-
-	const baseName = sanitizeFileName(profile.name);
-	const prefix = outputFolder.length > 0 ? `${outputFolder}/${baseName}` : baseName;
-	const preferredPath = normalizePath(`${prefix}-v${version}.epub`);
-	if (!(await plugin.app.vault.adapter.exists(preferredPath))) {
-		return preferredPath;
-	}
-
-	for (let index = 2; index < 1000; index += 1) {
-		const candidate = normalizePath(`${prefix}-v${version}-${index}.epub`);
-		if (!(await plugin.app.vault.adapter.exists(candidate))) {
-			return candidate;
-		}
-	}
-
-	return normalizePath(`${prefix}-v${version}-${Date.now()}.epub`);
+	return getNextAvailableVersionedEpubPath(plugin, {
+		outputFolder: plugin.settings.bookOutputFolder,
+		baseName: profile.name,
+		version,
+		fallbackBaseName: "vault-binder-story-profile",
+	});
 }
 
-async function ensureFolderPath(plugin: VaultBinderPlugin, folderPath: string): Promise<void> {
-	const segments = folderPath.split("/").filter(Boolean);
-	let current = "";
-
-	for (const segment of segments) {
-		current = current.length > 0 ? `${current}/${segment}` : segment;
-		const normalized = normalizePath(current);
-		if (await plugin.app.vault.adapter.exists(normalized)) {
-			continue;
-		}
-		await plugin.app.vault.adapter.mkdir(normalized);
-	}
-}
-
-function normalizeOutputFolder(value: string): string {
-	const trimmed = value.trim().replace(/^\/+|\/+$/g, "");
-	return trimmed.length > 0 ? normalizePath(trimmed) : "";
-}
-
-function sanitizeFileName(value: string): string {
-	const sanitized = value.replace(/[\\/:*?"<>|]/g, "-").trim();
-	return sanitized.length > 0 ? sanitized : "vault-binder-story-profile";
+function describeGlobalOutputFolder(plugin: VaultBinderPlugin): string {
+	const folder = normalizeVaultFolderPath(plugin.settings.bookOutputFolder);
+	return folder.length > 0 ? folder : "vault root";
 }
 
 function applyStoryChapterTitleOverrides(

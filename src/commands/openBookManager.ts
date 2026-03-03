@@ -1,6 +1,6 @@
 import type VaultBinderPlugin from "../main";
-import { BookManagerModal } from "../ui/BookManagerModal";
+import { openBookManagerView } from "../ui/BookManagerView";
 
-export function openBookManager(plugin: VaultBinderPlugin): void {
-	new BookManagerModal(plugin).open();
+export async function openBookManager(plugin: VaultBinderPlugin): Promise<void> {
+	await openBookManagerView(plugin);
 }

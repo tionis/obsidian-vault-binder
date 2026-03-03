@@ -8,9 +8,10 @@ Obsidian community plugin to compile wiki-style notes into EPUB ebooks.
 - Preview supported blocks as EPUB-safe XHTML.
 - Export the active note as a single-chapter EPUB.
 - Export a tag-selected collection as a multi-chapter EPUB.
-- Export a configured profile (name + tag query + match mode + output folder) as a multi-chapter EPUB.
+- Export a configured profile (name + tag query + match mode + sorting) as a multi-chapter EPUB.
 - Export curated story-book profiles with explicit ordered note entries.
 - Manage wiki and story books through a dedicated in-app book manager command.
+- Store each book profile as a managed Markdown note inside a configurable vault folder.
 - Auto-increment export versions per note/query/profile (`v1`, `v2`, ...).
 - Embed referenced image assets directly in EPUB output for supported image-based nodes.
 - Apply configurable default EPUB metadata (language and creator) across exports.
@@ -20,12 +21,12 @@ Planning docs:
 - `docs/feature-matrix.md` (theme feature coverage map)
 - `docs/roadmap.md` (phased roadmap and TODO plan)
 
-Open the book management interface with the command **Open book manager**.
+Open the book management page with the command **Open book manager**.
 In story entries, use **Add active note** to append the currently open note path.
 
 ## Selection query export
 
-Collection export is configured in plugin settings:
+Quick tag selection export is configured in the book manager page under **Wiki books**:
 
 - `Tag selection query`: comma or space-separated tags, for example:
   - `#lorebook/campaign/awesome`
@@ -35,12 +36,14 @@ Collection export is configured in plugin settings:
   - On: notes must contain every query tag.
 - `Tag selection chapter sort`:
   - Path/title/modified-time ordering for generated chapters.
-- `Tag selection output folder`:
-  - Optional vault-relative folder where exported files are written.
+
+Export destination for all EPUB commands is configured once in settings:
+
+- `Global ebook output folder`
 
 ## Profile export
 
-Profiles are configured in plugin settings under **Export profiles**.
+Profiles are configured in the book manager page under **Wiki books**.
 
 Each profile includes:
 
@@ -48,19 +51,17 @@ Each profile includes:
 - Tag query
 - Match mode (all tags vs any tag)
 - Chapter sort mode (path/title/modified time)
-- Optional output folder (vault-relative)
 
 Use the command **Export book profile as epub** to select and export a profile.
 Use **Export default book profile as epub** for one-click export of the configured default profile.
 
 ## Story profile export
 
-Story profiles are configured in plugin settings under **Story book profiles**.
+Story profiles are configured in the book manager page under **Story books**.
 
 Each story profile includes:
 
 - Name (used in book title and file name)
-- Optional output folder
 - Ordered entries with optional entry title
 - Note paths per entry (newline or comma separated)
 - Optional per-note chapter title override syntax: `path/to/note.md => Chapter title`
@@ -69,6 +70,13 @@ Each story profile includes:
 Use the command **Export story book profile as epub** to select and export a story profile.
 Use **Export default story book profile as epub** for one-click export of the configured default story profile.
 Use **Preview story book profile selection** to inspect chapter ordering and missing paths before export.
+
+## Configuration storage
+
+Book profiles are stored as managed Markdown notes.
+Set the location in settings with:
+
+- `Book config notes folder`
 
 ## Supported rendering (in progress)
 
