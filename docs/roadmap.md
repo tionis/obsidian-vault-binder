@@ -2,146 +2,108 @@
 
 Last updated: 2026-03-03
 
-This document is the working plan for `vault-binder` from current `0.0.1` to an initial stable release.
+This roadmap tracks the path from current `0.0.1` toward a stable `1.0.0`.
 
 ## Product goals
 
-1. Turn Obsidian vault content into high-quality EPUB3 books with embedded assets, interlinking, and good reader compatibility.
-2. Keep the plugin safe for Obsidian Sync usage: predictable artifacts, low corruption risk, and controllable storage growth.
-3. Support campaign/wiki authoring workflows (query-based books, reusable profiles, repeatable exports, change tracking).
-4. Provide a path to optional web publishing (offline-first where possible).
+1. Turn Obsidian vault content into high-quality EPUB3 books with embedded assets, interlinking, and reader compatibility.
+2. Keep plugin behavior safe for Obsidian Sync usage (predictable artifacts, low risk, manageable storage).
+3. Support two primary author workflows:
+   - wiki/reference books (query-driven)
+   - story books (curated chapter order)
+4. Keep everything local-first, with optional future web publishing.
 
-## Book types (planned model)
-
-- `wiki` book type:
-  - Query-driven note selection (tags/filters), mostly automatic chapter set.
-  - Best for campaign lorebooks and reference manuals.
-- `story` book type:
-  - Curated table-of-contents with explicit chapter order.
-  - Supports:
-    - single-note stories
-    - multi-note stories (chapter groups)
-    - mixed books (short stories + longer multi-chapter works)
-
-Implementation principle:
-
-- Keep one shared EPUB compiler/export engine.
-- Add separate profile schemas and UX for `wiki` and `story` orchestration.
-
-## Current baseline (already implemented)
+## Current baseline (implemented)
 
 - Single-note EPUB export.
-- Query-based multi-note EPUB export.
-- Reusable export profiles with default profile command.
-- Story book profiles with explicit ordered entries and export commands.
-- Dedicated in-app book manager for wiki and story profile maintenance.
-- Dedicated in-app help page documenting parsing and export behavior.
-- Stable export filenames that overwrite existing files.
-- EPUB metadata includes book IDs and export timestamps.
-- Embedded image assets for supported nodes.
-- Chapter sorting (path/title/modified).
-- Output folders for profile and tag-query exports.
-- Fancy A Story parser + EPUB XHTML renderer for a broad feature subset.
-- Plain-markdown fallback chapter renderer when no supported nodes are found.
-- Internal chapter link resolution for supported linked nodes (for example linked masonry items).
-- Default EPUB metadata fields: language and creator.
+- Quick tag-query multi-note EPUB export.
+- Wiki book profiles (saved configs, default profile, build commands).
+- Story book profiles (ordered entries, title overrides, diagnostics, preview, build commands).
+- Central Book manager page in main pane with async build progress.
+- In-plugin Help page documenting behavior and parsing rules.
+- Audience censorship via mapped callout blocks and comma-separated audience groups.
+- Stable export filenames (`<book name>.epub`) with overwrite behavior.
+- EPUB metadata fields for identifier/book ID/export timestamp/modified timestamp.
+- Embedded image assets and unresolved-image reporting.
+- Internal note link resolution (including encoded path variants) and compact backlinks section.
+- Structured markdown fallback renderer (headings, lists, links, blockquotes, code, tables).
+- Fancy A Story parser/renderer coverage for a broad subset of targeted features.
 
 ## Priorities
 
-- `P0` = required for dependable “daily use” release.
-- `P1` = high-value improvements after P0.
-- `P2` = advanced/optional expansion.
-
-## Phase plan
+- `P0` = required for dependable daily use release.
+- `P1` = high-value enhancements.
+- `P2` = optional expansion.
 
 ## Phase 1: Export correctness and EPUB quality (`P0`)
 
 Status: in progress
 
 - [x] Integrate EPUBCheck in development workflow.
-  - Add an npm script for local validation of produced EPUB files.
-  - Add “known warnings” policy to avoid noisy false positives.
-  - Exit criteria: exported sample books pass EPUBCheck with no errors.
-- [ ] Improve markdown fallback renderer from plain text to structured XHTML.
-  - Render headings, paragraphs, lists, links, blockquotes, code blocks, and tables.
-  - Keep renderer deterministic and mobile-safe.
-  - Exit criteria: non-Fancy notes are readable without raw markdown noise.
-- [ ] Expand internal link resolution beyond current supported-linked nodes.
-  - Resolve wikilinks in fallback markdown renderer.
-  - Resolve links in supported-node text fields where applicable.
-  - Exit criteria: most intra-book note links open correct chapters.
-- [ ] Build asset coverage matrix and close high-impact gaps.
-  - Verify PNG/JPEG/GIF/SVG/WebP flows.
-  - Define behavior for unresolved assets and unsupported media.
-  - Exit criteria: image behavior is predictable and documented.
+- [x] Move fallback rendering from plain text to structured XHTML.
+- [x] Resolve internal links for fallback markdown and common link variants.
+- [ ] Extend link resolution coverage in remaining supported-node text fields.
+- [ ] Build asset coverage matrix (PNG/JPEG/GIF/SVG/WebP) and finalize unresolved media behavior.
+- [ ] Add regression fixtures for tables, in-table images, and mixed callout/fallback chapters.
+
+Exit criteria:
+
+- Exported sample books pass EPUBCheck with no errors.
+- Links/images/tables are predictably rendered across major e-readers.
 
 ## Phase 2: Theme parity and content fidelity (`P0`/`P1`)
 
 Status: in progress
 
-- [ ] Complete Fancy A Story feature parity against `docs/feature-matrix.md`.
-  - Track each row as implemented/partial/missing.
-  - Add rendering fixtures for each canonical node.
-  - Exit criteria: all `P0` rows are fully implemented.
-- [ ] Improve CSS/layout fidelity for complex blocks.
-  - Timeline variants, infobox layout modes, family tree readability, script formatting.
-  - Exit criteria: rendered output is consistently usable across common EPUB readers.
-- [ ] Formalize custom sheet support (starting with autopsy report).
-  - Create extensible template structure for future sheet types.
-  - Exit criteria: custom-sheet parser and renderer are isolated and testable.
+- [ ] Complete feature audit against `docs/feature-matrix.md` (implemented/partial/missing).
+- [ ] Improve complex layout fidelity (timeline variants, infobox modes, family tree readability, movie script details).
+- [ ] Formalize custom sheet rendering architecture (starting with autopsy sheet).
+
+Exit criteria:
+
+- All `P0` feature-matrix rows are fully implemented or explicitly documented as intentional limitations.
 
 ## Phase 3: Export management and sync safety (`P0`)
 
-Status: started
+Status: in progress
 
-- [ ] Add optional export collision policy.
-  - Keep default overwrite behavior.
-  - Add optional "keep backup copy" mode for users who want history.
-  - Exit criteria: users can opt into preserving previous outputs.
-- [ ] Add explicit sync-safe defaults and docs.
-  - Recommend output folders and optional exclusion patterns.
-  - Exit criteria: “safe defaults” section documented in README and settings hints.
+- [x] Replace versioned outputs with stable overwrite-by-name exports.
+- [x] Embed book IDs and export timestamps in metadata.
+- [ ] Add optional collision policy (`overwrite` default, optional backup copy mode).
+- [ ] Add explicit sync-safe defaults guidance and settings hints.
+- [ ] Add optional cleanup/retention command for users who want vault artifact pruning.
 
-## Phase 4: Query UX and planning UX (`P1`)
+Exit criteria:
 
-Status: planned
+- Users have clear, documented control over output overwrite/retention behavior.
 
-- [ ] Upgrade query language beyond flat tag lists.
-  - Include/exclude tags, optional path filters, and simple boolean groups.
-  - Exit criteria: users can model campaign-specific books without manual curation.
-- [ ] Improve profile management UX.
-  - Add profile modal with duplication/import/export actions.
-  - Exit criteria: large profile sets remain manageable.
-- [ ] Add “dry run / preview selection” command.
-  - Show matched notes, sort order, and expected chapter count before export.
-  - Exit criteria: users can validate a book definition before writing files.
-
-## Phase 5: Story book type (`P1`)
+## Phase 4: Query and management UX (`P1`)
 
 Status: planned
 
-- [ ] Add `story` profile schema separate from query profiles.
-  - Include explicit ordered entries.
-  - Entry kinds:
-    - single note
-    - story group (ordered list of notes/chapters)
-  - Exit criteria: `story` and `wiki` profiles are distinct but use the same EPUB engine.
-- [ ] Add story profile editor UX.
-  - Create/edit/reorder story entries.
-  - Support drag/drop or move up/down.
-  - Exit criteria: users can define a full story anthology without tag-query hacks.
-- [ ] Add chapter title controls for story entries.
-  - Optional override title per chapter/entry.
-  - Optional part/section heading support.
-  - Exit criteria: generated ToC matches intentional narrative structure.
-- [ ] Add story export commands.
-  - Export selected story profile.
-  - Export default story profile.
-  - Exit criteria: story export is parity with existing profile export ergonomics.
-- [ ] Add validation + preview for story profiles.
-  - Detect missing notes, duplicate entries, empty groups.
-  - Provide pre-export chapter list preview.
-  - Exit criteria: invalid profile state is visible before export.
+- [ ] Upgrade query language beyond flat tag list (include/exclude tags, path filters, simple boolean groups).
+- [ ] Add wiki selection preview/dry-run (matched files + order before export).
+- [ ] Improve profile operations (import/export profile definitions, batch duplicate/delete).
+
+Exit criteria:
+
+- Complex campaign selections can be modeled and verified before writing output files.
+
+## Phase 5: Story workflow evolution (`P1`)
+
+Status: partially complete
+
+- [x] Separate story profile model and export orchestration.
+- [x] Story profile editor with ordering controls and diagnostics.
+- [x] Chapter title override support and preview tooling.
+- [x] Story profile export commands (selected/default).
+- [ ] Add drag-and-drop ordering for story entries.
+- [ ] Add optional nested parts/acts in story structure.
+- [ ] Add richer chapter-level metadata controls (for example scene/part headers).
+
+Exit criteria:
+
+- Story anthology workflows are ergonomic for both short and long-form campaign fiction.
 
 ## Phase 6: Optional web publishing track (`P2`)
 
@@ -150,37 +112,40 @@ Status: discovery
 - [ ] Define export format for web viewer (SQLite vs JSON bundle).
 - [ ] Build static web reader prototype (S3-hostable).
 - [ ] Add plugin command to produce web bundle.
-- [ ] Document privacy and consent model for sharing content externally.
-- Exit criteria: one-click generation of a static, shareable campaign wiki artifact.
+- [ ] Document privacy/consent model for externally shared content.
+
+Exit criteria:
+
+- One-click generation of a static, shareable web artifact from selected book configs.
 
 ## Engineering quality plan
 
-- [ ] Add unit tests for parser and node extraction.
-- [ ] Add snapshot/golden tests for XHTML output per node type.
-- [ ] Add integration tests for multi-chapter export manifests/spine/nav.
-- [ ] Add fixture vault for manual QA (desktop + mobile).
-- [ ] Add regression checklist for each release.
+- [ ] Add unit tests for parser and selection/censorship utilities.
+- [ ] Add snapshot/golden tests for XHTML render output.
+- [ ] Add integration tests for multi-chapter package structure (`content.opf`, spine, nav).
+- [ ] Add fixture vault for manual desktop/mobile QA.
+- [ ] Add release regression checklist.
 
 ## Immediate next sprint (recommended)
 
-Goal: make exports production-safe for early campaign use.
+Goal: harden exports for sustained campaign usage.
 
-1. EPUBCheck integration and baseline validation fixtures.
-2. Structured markdown fallback renderer (replace plain `<pre>` fallback).
-3. Broader internal link resolution in fallback and common supported nodes.
-4. Metadata and overwrite behavior QA (ID and timestamp correctness).
-5. Documentation pass: sync-safe usage + export folder strategy.
-6. Story book profile schema draft and migration plan.
+1. Complete feature-matrix audit and mark true implementation status.
+2. Add asset coverage matrix + unresolved media policy docs.
+3. Add sync-safe defaults section in README/help/settings.
+4. Add targeted regression fixtures for links/tables/images.
+5. Define and implement optional export backup mode.
+6. Establish initial parser/renderer snapshot tests.
 
 ## Release checkpoints
 
-- `0.1.0` (alpha): P0 correctness complete, manual QA stable, initial docs complete.
-- `0.2.0` (beta): theme fidelity improvements + core test harness.
-- `0.3.0` (beta): advanced query UX + story book type foundation.
-- `1.0.0` (stable): tested export pipeline, predictable behavior, documented constraints.
+- `0.1.0` (alpha): P0 export correctness and docs aligned.
+- `0.2.0` (beta): fidelity improvements + initial automated tests.
+- `0.3.0` (beta): advanced query/profile UX and story enhancements.
+- `1.0.0` (stable): tested, documented, predictable export pipeline.
 
 ## Open decisions
 
-- Should the default behavior prioritize strict theme fidelity or semantic portability across EPUB readers?
-- Should story profiles allow nested parts/acts, or remain a flat ordered chapter list in v1?
-- For web publishing, should we optimize first for static hosting simplicity or for richer full-text/search features?
+- Prioritize strict theme fidelity vs semantic portability across EPUB readers.
+- Keep story structure flat in v1 or introduce nested parts/acts now.
+- For web publishing, optimize first for static simplicity or richer full-text/search features.
