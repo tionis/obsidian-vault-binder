@@ -11,6 +11,11 @@ import {
 	type StoryBookProfile,
 } from "../settings";
 import { parseStoryNotePaths, resolveStoryBookSelection } from "../epub/storyBookProfile";
+import {
+	getMatchingFilesForTagQuery,
+	parseTagQuery,
+} from "../epub/tagQuerySelection";
+import { StoryBookProfilePreviewModal } from "./StoryBookProfilePreviewModal";
 
 type BookManagerTab = "wiki" | "story";
 
@@ -91,7 +96,20 @@ export class BookManagerModal extends Modal {
 
 		const isDefault = profile.id === this.plugin.settings.defaultExportProfileId;
 		const meta = card.createDiv({ cls: "vault-binder-book-meta" });
-		meta.setText(isDefault ? "Default profile" : "Profile");
+		const queryTags = parseTagQuery(profile.tagQuery);
+		const matchingCount =
+			queryTags.length > 0
+				? getMatchingFilesForTagQuery(this.plugin, queryTags, profile.requireAllTags).length
+				: 0;
+		meta.setText(
+			`${isDefault ? "Default profile" : "Profile"} | ${matchingCount} matched notes`
+		);
+		if (queryTags.length === 0) {
+			card.createDiv({
+				cls: "vault-binder-book-warning",
+				text: "Tag query is empty.",
+			});
+		}
 
 		const actions = card.createDiv({ cls: "vault-binder-book-actions" });
 		new ButtonComponent(actions)
@@ -194,6 +212,11 @@ export class BookManagerModal extends Modal {
 				this.plugin.settings.defaultStoryBookProfileId = profile.id;
 				await this.saveAndRender();
 			});
+		new ButtonComponent(actions).setButtonText("Preview selection").onClick(() => {
+			const selection = resolveStoryBookSelection(this.plugin, profile);
+			const previewText = this.buildStoryProfilePreviewText(profile, selection);
+			new StoryBookProfilePreviewModal(this.plugin.app, profile.name, previewText).open();
+		});
 
 		new ButtonComponent(actions).setButtonText("Duplicate").onClick(async () => {
 			const duplicate = createNewStoryBookProfile();
@@ -402,5 +425,43 @@ export class BookManagerModal extends Modal {
 		ensureExportProfiles(this.plugin.settings);
 		await this.plugin.saveSettings();
 		this.render();
+	}
+
+	private buildStoryProfilePreviewText(
+		profile: StoryBookProfile,
+		selection: ReturnType<typeof resolveStoryBookSelection>
+	): string {
+		const lines: string[] = [];
+		lines.push("Summary");
+		lines.push(`Entries: ${profile.entries.length}`);
+		lines.push(`Resolved chapters: ${selection.files.length}`);
+		lines.push(`Missing paths: ${selection.missingPaths.length}`);
+		lines.push(`Duplicate paths ignored: ${selection.duplicateCount}`);
+		lines.push(`Empty entries: ${selection.emptyEntryCount}`);
+		lines.push("");
+		lines.push("Chapters (ordered)");
+
+		if (selection.files.length === 0) {
+			lines.push("(none)");
+		} else {
+			for (let index = 0; index < selection.files.length; index += 1) {
+				const file = selection.files[index];
+				if (!file) {
+					continue;
+				}
+				const chapterTitle = selection.chapterTitleByPath.get(file.path) ?? file.basename;
+				lines.push(`${index + 1}. ${chapterTitle} (${file.path})`);
+			}
+		}
+
+		if (selection.missingPaths.length > 0) {
+			lines.push("");
+			lines.push("Missing paths");
+			for (const path of selection.missingPaths) {
+				lines.push(`- ${path}`);
+			}
+		}
+
+		return lines.join("\n");
 	}
 }
