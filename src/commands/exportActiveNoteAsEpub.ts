@@ -1,9 +1,9 @@
 import { Notice, TFile } from "obsidian";
 import type VaultBinderPlugin from "../main";
 import { buildSingleChapterEpubAsync } from "../epub/buildSingleChapterEpub";
-import { commitExportVersion, getPendingExportVersion } from "../epub/exportVersioning";
+import { buildVaultBinderIdentifier } from "../epub/bookIdentifiers";
 import { buildRenderableChapters } from "../epub/tagQuerySelection";
-import { getNextAvailableVersionedEpubPath } from "../utils/vaultPaths";
+import { getStableEpubPath } from "../utils/vaultPaths";
 import { reportExportProgress, type ExportRunOptions } from "./exportProgress";
 
 export async function exportActiveNoteAsEpub(
@@ -19,6 +19,7 @@ export async function exportActiveNoteAsEpub(
 
 	const { chapters, assets, unresolvedImageCount } = await buildRenderableChapters(plugin, [activeFile], {
 		audience: plugin.settings.tagSelectionAudience,
+		audienceCalloutGroupMap: plugin.settings.audienceCalloutGroupMap,
 		onProgress: (progress) => {
 			const phaseTotal = Math.max(progress.total, 1);
 			const totalSteps = phaseTotal * 2;
@@ -39,32 +40,33 @@ export async function exportActiveNoteAsEpub(
 		return;
 	}
 
-	const versionKey = `note:${activeFile.path}`;
-	const version = getPendingExportVersion(plugin, versionKey);
-	const versionLabel = `v${version}`;
+	const bookId = `active-note:${activeFile.path}`;
+	const exportDate = new Date();
 	reportExportProgress(options, "Packing EPUB", 0.85);
 	const epubBytes = await buildSingleChapterEpubAsync({
-		title: `${activeFile.basename} ${versionLabel}`,
+		title: activeFile.basename,
 		chapterTitle: activeFile.basename,
 		chapterXhtml: chapter.xhtml,
 		assets,
 		language: plugin.settings.defaultBookLanguage,
 		creator: plugin.settings.defaultBookCreator || undefined,
+		identifier: buildVaultBinderIdentifier(bookId),
+		bookConfigId: bookId,
+		exportedAt: exportDate,
+		modified: exportDate,
 	});
 
-	const outputPath = await getNextAvailableVersionedEpubPath(plugin, {
+	const outputPath = await getStableEpubPath(plugin, {
 		outputFolder: plugin.settings.bookOutputFolder,
 		baseName: activeFile.basename,
-		version,
 		fallbackBaseName: "vault-binder-export",
 	});
 	reportExportProgress(options, "Writing output file", 0.95);
 	await plugin.app.vault.adapter.writeBinary(outputPath, toArrayBuffer(epubBytes));
-	await commitExportVersion(plugin, versionKey, version);
 	reportExportProgress(options, "Active note export complete", 1);
 	const unresolvedImageSuffix =
 		unresolvedImageCount > 0 ? ` (${unresolvedImageCount} unresolved images)` : "";
-	new Notice(`EPUB exported (${versionLabel}): ${outputPath}${unresolvedImageSuffix}`);
+	new Notice(`EPUB exported: ${outputPath}${unresolvedImageSuffix}`);
 }
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {

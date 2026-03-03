@@ -2,10 +2,10 @@ import { Notice, SuggestModal } from "obsidian";
 import type VaultBinderPlugin from "../main";
 import type { EpubExportProfile } from "../settings";
 import { buildEpubBookAsync } from "../epub/buildEpubBook";
+import { buildVaultBinderIdentifier } from "../epub/bookIdentifiers";
 import { sortMarkdownFilesForExport } from "../epub/chapterSorting";
-import { commitExportVersion, getPendingExportVersion } from "../epub/exportVersioning";
 import { buildRenderableChapters, getMatchingFilesForTagQuery, parseTagQuery } from "../epub/tagQuerySelection";
-import { getNextAvailableVersionedEpubPath, normalizeVaultFolderPath } from "../utils/vaultPaths";
+import { getStableEpubPath, normalizeVaultFolderPath } from "../utils/vaultPaths";
 import { reportExportProgress, type ExportRunOptions } from "./exportProgress";
 
 export async function exportBookProfileAsEpub(
@@ -79,6 +79,7 @@ async function exportUsingProfile(
 		sortedFiles,
 		{
 			audience: profile.audience,
+			audienceCalloutGroupMap: plugin.settings.audienceCalloutGroupMap,
 			onProgress: (progress) => {
 				const phaseTotal = Math.max(progress.total, 1);
 				const totalSteps = phaseTotal * 2;
@@ -101,9 +102,8 @@ async function exportUsingProfile(
 		return;
 	}
 
-	const versionKey = `profile:${profile.id}`;
-	const version = getPendingExportVersion(plugin, versionKey);
-	const title = `${profile.name} v${version}`;
+	const exportDate = new Date();
+	const title = profile.name;
 	reportExportProgress(options, `Packing "${profile.name}"`, 0.85);
 	const epubBytes = await buildEpubBookAsync({
 		title,
@@ -111,19 +111,22 @@ async function exportUsingProfile(
 		assets,
 		language: plugin.settings.defaultBookLanguage,
 		creator: plugin.settings.defaultBookCreator || undefined,
+		identifier: buildVaultBinderIdentifier(profile.id),
+		bookConfigId: profile.id,
+		exportedAt: exportDate,
+		modified: exportDate,
 	});
 
-	const outputPath = await getNextAvailableProfilePath(plugin, profile, version);
+	const outputPath = await getProfilePath(plugin, profile);
 	reportExportProgress(options, "Writing output file", 0.95);
 	await plugin.app.vault.adapter.writeBinary(outputPath, toArrayBuffer(epubBytes));
-	await commitExportVersion(plugin, versionKey, version);
 	reportExportProgress(options, `Profile "${profile.name}" complete`, 1);
 
 	const skippedSuffix = skipped > 0 ? ` (${skipped} skipped)` : "";
 	const unresolvedImageSuffix =
 		unresolvedImageCount > 0 ? ` (${unresolvedImageCount} unresolved images)` : "";
 	new Notice(
-		`EPUB exported from profile "${profile.name}" (v${version}): ${outputPath} [${chapters.length} chapters${skippedSuffix}${unresolvedImageSuffix}]`
+		`EPUB exported from profile "${profile.name}": ${outputPath} [${chapters.length} chapters${skippedSuffix}${unresolvedImageSuffix}]`
 	);
 }
 
@@ -192,15 +195,13 @@ class ExportProfileSuggestModal extends SuggestModal<EpubExportProfile> {
 	}
 }
 
-async function getNextAvailableProfilePath(
+async function getProfilePath(
 	plugin: VaultBinderPlugin,
-	profile: EpubExportProfile,
-	version: number
+	profile: EpubExportProfile
 ): Promise<string> {
-	return getNextAvailableVersionedEpubPath(plugin, {
+	return getStableEpubPath(plugin, {
 		outputFolder: plugin.settings.bookOutputFolder,
 		baseName: profile.name,
-		version,
 		fallbackBaseName: "vault-binder-profile",
 	});
 }

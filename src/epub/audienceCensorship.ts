@@ -1,8 +1,15 @@
-import { normalizeAudience, parseAudienceIdentifier } from "../audience";
+import {
+	parseAudienceCalloutGroupMap,
+	parseAudienceList,
+} from "../audience";
+import {
+	parseTopLevelCalloutBlocks,
+	type ParsedCalloutBlock,
+} from "../features/fancyAStory/calloutBlocks";
 
-interface AudienceRule {
-	include: Set<string>;
-	exclude: Set<string>;
+export interface CensorshipOptions {
+	audience: string;
+	audienceCalloutGroupMap: string;
 }
 
 export interface CensorshipResult {
@@ -10,31 +17,58 @@ export interface CensorshipResult {
 	hiddenLineCount: number;
 }
 
-export function applyAudienceCensorship(markdown: string, audience: string): CensorshipResult {
-	const normalizedAudience = normalizeAudience(audience);
+export function applyAudienceCensorship(
+	markdown: string,
+	options: CensorshipOptions
+): CensorshipResult {
+	const selectedGroups = new Set(parseAudienceList(options.audience));
+	const groupsByCalloutName = parseAudienceCalloutGroupMap(options.audienceCalloutGroupMap);
+	if (groupsByCalloutName.size === 0) {
+		return {
+			markdown,
+			hiddenLineCount: 0,
+		};
+	}
+
 	const lines = markdown.split(/\r?\n/);
+	const blocks = parseTopLevelCalloutBlocks(markdown);
+	const blockByStartLine = new Map<number, ParsedCalloutBlock>();
+	for (const block of blocks) {
+		blockByStartLine.set(block.startLine, block);
+	}
+
 	const output: string[] = [];
-	const ruleStack: AudienceRule[] = [];
 	let hiddenLineCount = 0;
+	let lineNumber = 1;
 
-	for (const line of lines) {
-		const token = parseDirectiveToken(line);
-		if (token?.type === "start") {
-			ruleStack.push(token.rule);
+	while (lineNumber <= lines.length) {
+		const block = blockByStartLine.get(lineNumber);
+		if (!block) {
+			output.push(lines[lineNumber - 1] ?? "");
+			lineNumber += 1;
 			continue;
 		}
-		if (token?.type === "end") {
-			if (ruleStack.length > 0) {
-				ruleStack.pop();
+
+		const calloutGroups = groupsByCalloutName.get(block.calloutType);
+		if (!calloutGroups) {
+			for (let index = block.startLine; index <= block.endLine; index += 1) {
+				output.push(lines[index - 1] ?? "");
 			}
+			lineNumber = block.endLine + 1;
 			continue;
 		}
 
-		if (isLineVisibleForAudience(normalizedAudience, ruleStack)) {
-			output.push(line);
+		if (shouldIncludeCallout(calloutGroups, selectedGroups)) {
+			const unwrapped = unwrapIncludedBlock(block);
+			insertSeparatorIfNeeded(output, unwrapped[0] ?? "");
+			output.push(...unwrapped);
+			insertSeparatorIfNeeded(output, lines[block.endLine] ?? "");
 		} else {
-			hiddenLineCount += 1;
+			hiddenLineCount += block.endLine - block.startLine + 1;
+			insertSeparatorIfNeeded(output, lines[block.endLine] ?? "");
 		}
+
+		lineNumber = block.endLine + 1;
 	}
 
 	return {
@@ -43,92 +77,33 @@ export function applyAudienceCensorship(markdown: string, audience: string): Cen
 	};
 }
 
-function isLineVisibleForAudience(audience: string, rules: AudienceRule[]): boolean {
-	for (const rule of rules) {
-		if (rule.include.size > 0 && !rule.include.has(audience)) {
-			return false;
-		}
-		if (rule.exclude.has(audience)) {
-			return false;
+function shouldIncludeCallout(calloutGroups: Set<string>, selectedGroups: Set<string>): boolean {
+	for (const group of calloutGroups) {
+		if (selectedGroups.has(group)) {
+			return true;
 		}
 	}
 
-	return true;
+	return false;
 }
 
-function parseDirectiveToken(
-	line: string
-): { type: "start"; rule: AudienceRule } | { type: "end" } | null {
-	const inner = extractDirectiveInner(line);
-	if (!inner) {
-		return null;
+function unwrapIncludedBlock(block: ParsedCalloutBlock): string[] {
+	const output: string[] = [];
+	const title = block.title?.trim() ?? "";
+	if (title.length > 0) {
+		output.push(`**${title}**`);
 	}
 
-	const normalized = inner.toLowerCase();
-	if (normalized === "/vault-binder:audience" || normalized === "vault-binder:audience:end") {
-		return { type: "end" };
+	if (block.bodyLines.length > 0) {
+		output.push(...block.bodyLines);
 	}
 
-	const prefix = "vault-binder:audience";
-	if (!normalized.startsWith(prefix)) {
-		return null;
-	}
-
-	const argumentText = inner.slice(prefix.length).trim();
-	return { type: "start", rule: parseAudienceRule(argumentText) };
+	return output;
 }
 
-function extractDirectiveInner(line: string): string | null {
-	const trimmed = line.trim();
-	if (trimmed.startsWith("%%") && trimmed.endsWith("%%")) {
-		return trimmed.slice(2, -2).trim();
+function insertSeparatorIfNeeded(output: string[], nextLine: string): void {
+	const previous = output[output.length - 1] ?? "";
+	if (previous.trim().length > 0 && nextLine.trim().length > 0) {
+		output.push("");
 	}
-
-	if (trimmed.startsWith("<!--") && trimmed.endsWith("-->")) {
-		return trimmed.slice(4, -3).trim();
-	}
-
-	return null;
-}
-
-function parseAudienceRule(argumentText: string): AudienceRule {
-	const include = new Set<string>();
-	const exclude = new Set<string>();
-	const tokens = argumentText.split(/\s+/).map((token) => token.trim()).filter(Boolean);
-
-	for (const token of tokens) {
-		const eqIndex = token.indexOf("=");
-		if (eqIndex < 0) {
-			const audience = parseAudienceIdentifier(token);
-			if (audience) {
-				include.add(audience);
-			}
-			continue;
-		}
-
-		const key = token.slice(0, eqIndex).trim().toLowerCase();
-		const value = token.slice(eqIndex + 1).trim();
-		const audiences = value
-			.split(",")
-			.map((entry) => parseAudienceIdentifier(entry))
-			.filter((entry): entry is string => Boolean(entry));
-		if (audiences.length === 0) {
-			continue;
-		}
-
-		if (key === "include" || key === "only") {
-			for (const audience of audiences) {
-				include.add(audience);
-			}
-			continue;
-		}
-
-		if (key === "exclude" || key === "hide") {
-			for (const audience of audiences) {
-				exclude.add(audience);
-			}
-		}
-	}
-
-	return { include, exclude };
 }

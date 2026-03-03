@@ -8,12 +8,12 @@ import { renderSupportedNodesAsXhtml } from "./xhtml/renderSupportedNodes";
 import { renderPlainMarkdownFallbackAsXhtml } from "./xhtml/renderPlainMarkdownFallback";
 import type { EpubBookAsset, EpubBookChapter } from "./buildEpubBook";
 import { EpubImageAssetCollector } from "./imageAssets";
-import { normalizeAudience } from "../audience";
 import { applyAudienceCensorship } from "./audienceCensorship";
 
 export interface BuildRenderableChaptersOptions {
 	onProgress?: (progress: BuildRenderableChaptersProgress) => void;
 	audience?: string;
+	audienceCalloutGroupMap?: string;
 }
 
 export interface BuildRenderableChaptersProgress {
@@ -71,7 +71,6 @@ export async function buildRenderableChapters(
 	let skipped = 0;
 	let unresolvedImageCount = 0;
 	const onProgress = options.onProgress;
-	const normalizedAudience = normalizeAudience(options.audience);
 	onProgress?.({ phase: "reading", current: 0, total: files.length });
 
 	for (let index = 0; index < files.length; index += 1) {
@@ -81,7 +80,10 @@ export async function buildRenderableChapters(
 		}
 
 		const rawMarkdown = await plugin.app.vault.cachedRead(file);
-		const markdown = applyAudienceCensorship(rawMarkdown, normalizedAudience).markdown;
+		const markdown = applyAudienceCensorship(rawMarkdown, {
+			audience: options.audience ?? "",
+			audienceCalloutGroupMap: options.audienceCalloutGroupMap ?? "",
+		}).markdown;
 		const nodes = parseSupportedFancyStoryNodes(markdown);
 		if (nodes.length === 0 && markdown.trim().length === 0) {
 			skipped += 1;

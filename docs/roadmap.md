@@ -36,7 +36,8 @@ Implementation principle:
 - Story book profiles with explicit ordered entries and export commands.
 - Dedicated in-app book manager for wiki and story profile maintenance.
 - Dedicated in-app help page documenting parsing and export behavior.
-- Export version increments per note/query/profile key.
+- Stable export filenames that overwrite existing files.
+- EPUB metadata includes book IDs and export timestamps.
 - Embedded image assets for supported nodes.
 - Chapter sorting (path/title/modified).
 - Output folders for profile and tag-query exports.
@@ -93,14 +94,10 @@ Status: in progress
 
 Status: started
 
-- [ ] Add change-aware versioning mode.
-  - Compute content fingerprint for exported set.
-  - Increment version only when output-relevant content changes.
-  - Exit criteria: repeat exports without changes do not bump version.
-- [ ] Add artifact management controls.
-  - Retention limit (for example keep last N exports per key).
-  - Optional cleanup command.
-  - Exit criteria: users can cap storage growth explicitly.
+- [ ] Add optional export collision policy.
+  - Keep default overwrite behavior.
+  - Add optional "keep backup copy" mode for users who want history.
+  - Exit criteria: users can opt into preserving previous outputs.
 - [ ] Add explicit sync-safe defaults and docs.
   - Recommend output folders and optional exclusion patterns.
   - Exit criteria: “safe defaults” section documented in README and settings hints.
@@ -171,7 +168,7 @@ Goal: make exports production-safe for early campaign use.
 1. EPUBCheck integration and baseline validation fixtures.
 2. Structured markdown fallback renderer (replace plain `<pre>` fallback).
 3. Broader internal link resolution in fallback and common supported nodes.
-4. Content-hash-based versioning mode (optional setting).
+4. Metadata and overwrite behavior QA (ID and timestamp correctness).
 5. Documentation pass: sync-safe usage + export folder strategy.
 6. Story book profile schema draft and migration plan.
 
@@ -185,6 +182,5 @@ Goal: make exports production-safe for early campaign use.
 ## Open decisions
 
 - Should the default behavior prioritize strict theme fidelity or semantic portability across EPUB readers?
-- Should version keys be path-based only, or include profile definition hash to avoid accidental collisions?
 - Should story profiles allow nested parts/acts, or remain a flat ordered chapter list in v1?
 - For web publishing, should we optimize first for static hosting simplicity or for richer full-text/search features?

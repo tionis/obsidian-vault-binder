@@ -1,10 +1,9 @@
 import { normalizePath } from "obsidian";
 import type VaultBinderPlugin from "../main";
 
-interface VersionedEpubPathOptions {
+interface StableEpubPathOptions {
 	outputFolder: string;
 	baseName: string;
-	version: number;
 	fallbackBaseName: string;
 }
 
@@ -40,9 +39,9 @@ export function sanitizeFileName(value: string, fallback: string): string {
 	return sanitized.length > 0 ? sanitized : fallback;
 }
 
-export async function getNextAvailableVersionedEpubPath(
+export async function getStableEpubPath(
 	plugin: VaultBinderPlugin,
-	options: VersionedEpubPathOptions
+	options: StableEpubPathOptions
 ): Promise<string> {
 	const outputFolder = normalizeVaultFolderPath(options.outputFolder);
 	if (outputFolder.length > 0) {
@@ -50,18 +49,8 @@ export async function getNextAvailableVersionedEpubPath(
 	}
 
 	const baseName = sanitizeFileName(options.baseName, options.fallbackBaseName);
-	const prefix = outputFolder.length > 0 ? `${outputFolder}/${baseName}` : baseName;
-	const preferredPath = normalizePath(`${prefix}-v${options.version}.epub`);
-	if (!(await plugin.app.vault.adapter.exists(preferredPath))) {
-		return preferredPath;
-	}
-
-	for (let index = 2; index < 1000; index += 1) {
-		const candidate = normalizePath(`${prefix}-v${options.version}-${index}.epub`);
-		if (!(await plugin.app.vault.adapter.exists(candidate))) {
-			return candidate;
-		}
-	}
-
-	return normalizePath(`${prefix}-v${options.version}-${Date.now()}.epub`);
+	const outputName = `${baseName}.epub`;
+	return outputFolder.length > 0
+		? normalizePath(`${outputFolder}/${outputName}`)
+		: normalizePath(outputName);
 }

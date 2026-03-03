@@ -101,6 +101,14 @@ If your plugin does not need CSS, delete this file.
 	grid-template-columns: 1fr auto;
 }
 
+.vault-binder-mapping-row {
+	align-items: center;
+	display: grid;
+	gap: 0.45rem;
+	grid-template-columns: minmax(8rem, 12rem) minmax(12rem, 1fr) auto;
+	margin-bottom: 0.45rem;
+}
+
 .vault-binder-entry-card {
 	border: 1px dashed var(--background-modifier-border);
 	border-radius: 6px;

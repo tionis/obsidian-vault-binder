@@ -13,7 +13,7 @@ Obsidian community plugin to compile wiki-style notes into EPUB ebooks.
 - Manage wiki and story books through a dedicated in-app book manager command.
 - Store each book profile as a managed Markdown note inside a configurable vault folder.
 - Apply audience-based content censorship during export.
-- Auto-increment export versions per note/query/profile (`v1`, `v2`, ...).
+- Overwrite exports using stable file names (`<book name>.epub`) in the configured output folder.
 - Embed referenced image assets directly in EPUB output for supported image-based nodes.
 - Apply configurable default EPUB metadata (language and creator) across exports.
 
@@ -73,6 +73,15 @@ Use the command **Export story book profile as epub** to select and export a sto
 Use **Export default story book profile as epub** for one-click export of the configured default story profile.
 Use **Preview story book profile selection** to inspect chapter ordering and missing paths before export.
 
+## Output behavior
+
+- Exports always write to a stable file path in the global output folder.
+- File names are based on the book name (or active note name), not version suffixes.
+- Existing files with the same name are overwritten.
+- EPUB metadata includes:
+  - Book identifier (`dc:identifier`) derived from the book config ID when available.
+  - Export timestamp (`dc:date`) and modified timestamp (`dcterms:modified`).
+
 ## Configuration storage
 
 Book profiles are stored as managed Markdown notes.
@@ -83,26 +92,27 @@ Set the location in settings with:
 ## Audience censorship
 
 Each quick export, wiki profile, and story profile has an `Audience` value (default: `public`).
-During export, vault-binder removes content blocks that do not match the selected audience.
+The value can be a comma-separated list (for example: `players,public`).
 
-Supported directive syntax (single-line markers):
+Audience filtering uses mapped callout blocks:
 
-- `%% vault-binder:audience include=players %%`
-- `%% vault-binder:audience only=players,public %%`
-- `%% vault-binder:audience exclude=gm %%`
-- `%% /vault-binder:audience %%`
+1. Configure callout-to-group mappings in **Book manager** (`Audience callout mapping`), one row per mapping:
+   - `gm=gm`
+   - `player=players`
+   - `spoiler=players,gm`
+2. Wrap conditional content in those callout blocks:
 
-HTML comment form also works:
-
-- `<!-- vault-binder:audience include=players -->`
-- `<!-- /vault-binder:audience -->`
+```md
+> [!gm] GM only
+> Keep this hidden from players.
+```
 
 Rules:
 
-- Directives can be nested.
-- `include`/`only` allow only listed audiences.
-- `exclude`/`hide` hide listed audiences.
-- Bare tokens are treated as `include` values.
+- Top-level mapped callouts are filtered by intersection with the selected audience groups.
+- Included mapped callouts are unwrapped into normal markdown content before rendering.
+- Unmapped callouts remain unchanged.
+- If no mapping is configured, audience filtering is disabled.
 
 ## Supported rendering (in progress)
 

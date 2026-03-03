@@ -8,7 +8,7 @@ import {
 	type StoryBookEntry,
 	type StoryBookProfile,
 } from "./settings";
-import { normalizeAudience } from "./audience";
+import { normalizeAudienceList } from "./audience";
 import { ensureVaultFolderPath, normalizeVaultFolderPath, sanitizeFileName } from "./utils/vaultPaths";
 
 const BOOK_CONFIG_MARKER_KEY = "vaultBinderBookConfig";
@@ -191,7 +191,7 @@ function parseWikiConfigFrontmatter(values: Record<string, unknown>): ParsedWiki
 	}
 
 	const name = readString(values.name) || "New profile";
-	const audience = normalizeAudience(values.audience);
+	const audience = normalizeAudienceList(values.audience);
 	const tagQuery = readString(values.tagQuery) || "#lorebook";
 	const sortMode = (readString(values.sortMode) || "path-asc") as EpubChapterSortMode;
 	const requireAllTags = values.requireAllTags === true;
@@ -217,7 +217,7 @@ function parseStoryConfigFrontmatter(values: Record<string, unknown>): ParsedSto
 	}
 
 	const name = readString(values.name) || "New story profile";
-	const audience = normalizeAudience(values.audience);
+	const audience = normalizeAudienceList(values.audience);
 	const entries: StoryBookEntry[] = parseStoryEntries(values.entries);
 	const isDefault = values.isDefault === true;
 

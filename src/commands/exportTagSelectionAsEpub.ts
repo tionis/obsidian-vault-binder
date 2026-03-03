@@ -1,10 +1,10 @@
 import { Notice } from "obsidian";
 import type VaultBinderPlugin from "../main";
 import { buildEpubBookAsync } from "../epub/buildEpubBook";
+import { buildVaultBinderIdentifier } from "../epub/bookIdentifiers";
 import { sortMarkdownFilesForExport } from "../epub/chapterSorting";
-import { commitExportVersion, getPendingExportVersion } from "../epub/exportVersioning";
 import { buildRenderableChapters, getMatchingFilesForTagQuery, parseTagQuery } from "../epub/tagQuerySelection";
-import { getNextAvailableVersionedEpubPath, sanitizeFileName } from "../utils/vaultPaths";
+import { getStableEpubPath } from "../utils/vaultPaths";
 import { reportExportProgress, type ExportRunOptions } from "./exportProgress";
 
 export async function exportTagSelectionAsEpub(
@@ -36,6 +36,7 @@ export async function exportTagSelectionAsEpub(
 		sortedFiles,
 		{
 			audience: plugin.settings.tagSelectionAudience,
+			audienceCalloutGroupMap: plugin.settings.audienceCalloutGroupMap,
 			onProgress: (progress) => {
 				const phaseTotal = Math.max(progress.total, 1);
 				const totalSteps = phaseTotal * 2;
@@ -59,9 +60,9 @@ export async function exportTagSelectionAsEpub(
 		return;
 	}
 
-	const versionKey = `query:${queryTags.slice().sort().join(",")}`;
-	const version = getPendingExportVersion(plugin, versionKey);
-	const collectionTitle = buildCollectionTitle(queryTags, version);
+	const exportDate = new Date();
+	const bookId = buildQuickTagBookId(queryTags);
+	const collectionTitle = buildCollectionTitle(queryTags);
 	reportExportProgress(options, "Packing EPUB", 0.85);
 	const epubBytes = await buildEpubBookAsync({
 		title: collectionTitle,
@@ -69,46 +70,41 @@ export async function exportTagSelectionAsEpub(
 		assets,
 		language: plugin.settings.defaultBookLanguage,
 		creator: plugin.settings.defaultBookCreator || undefined,
+		identifier: buildVaultBinderIdentifier(bookId),
+		bookConfigId: bookId,
+		exportedAt: exportDate,
+		modified: exportDate,
 	});
 
-	const outputPath = await getNextAvailableCollectionPath(
-		plugin,
-		queryTags,
-		version
-	);
+	const outputPath = await getCollectionPath(plugin, collectionTitle);
 	reportExportProgress(options, "Writing output file", 0.95);
 	await plugin.app.vault.adapter.writeBinary(outputPath, toArrayBuffer(epubBytes));
-	await commitExportVersion(plugin, versionKey, version);
 	reportExportProgress(options, "Quick tag export complete", 1);
 
 	const skippedSuffix = skipped > 0 ? ` (${skipped} skipped)` : "";
 	const unresolvedImageSuffix =
 		unresolvedImageCount > 0 ? ` (${unresolvedImageCount} unresolved images)` : "";
 	new Notice(
-		`EPUB collection exported (v${version}): ${outputPath} [${chapters.length} chapters${skippedSuffix}${unresolvedImageSuffix}]`
+		`EPUB collection exported: ${outputPath} [${chapters.length} chapters${skippedSuffix}${unresolvedImageSuffix}]`
 	);
 }
 
-function buildCollectionTitle(queryTags: string[], version: number): string {
-	return `Vault Binder Collection (${queryTags.join(", ")}) v${version}`;
+function buildCollectionTitle(queryTags: string[]): string {
+	return `Vault Binder Collection (${queryTags.join(", ")})`;
 }
 
-async function getNextAvailableCollectionPath(
+function buildQuickTagBookId(queryTags: string[]): string {
+	const sortedTags = [...queryTags].sort((left, right) => left.localeCompare(right));
+	return `quick-tag-selection:${sortedTags.join(",")}`;
+}
+
+async function getCollectionPath(
 	plugin: VaultBinderPlugin,
-	queryTags: string[],
-	version: number
+	collectionTitle: string
 ): Promise<string> {
-	const queryLabel = queryTags
-		.map((tag) => tag.replace(/^#/, ""))
-		.join("-");
-	const baseSuffix = sanitizeFileName(
-		queryLabel.length > 0 ? queryLabel : "collection",
-		"collection"
-	);
-	return getNextAvailableVersionedEpubPath(plugin, {
+	return getStableEpubPath(plugin, {
 		outputFolder: plugin.settings.bookOutputFolder,
-		baseName: `vault-binder-${baseSuffix}`,
-		version,
+		baseName: collectionTitle,
 		fallbackBaseName: "vault-binder-collection",
 	});
 }

@@ -2,7 +2,7 @@ import { App, PluginSettingTab, Setting } from "obsidian";
 import VaultBinderPlugin from "./main";
 import { normalizeVaultFolderPath } from "./utils/vaultPaths";
 import { FolderPickerModal } from "./ui/FolderPickerModal";
-import { DEFAULT_AUDIENCE, normalizeAudience } from "./audience";
+import { DEFAULT_AUDIENCE, normalizeAudienceList } from "./audience";
 
 export type EpubChapterSortMode =
 	| "path-asc"
@@ -44,6 +44,7 @@ export interface VaultBinderSettings {
 	enableStoryProfilePreviewCommand: boolean;
 	tagSelectionQuery: string;
 	tagSelectionAudience: string;
+	audienceCalloutGroupMap: string;
 	tagSelectionRequireAll: boolean;
 	tagSelectionSortMode: EpubChapterSortMode;
 	bookOutputFolder: string;
@@ -54,7 +55,6 @@ export interface VaultBinderSettings {
 	defaultExportProfileId: string;
 	storyBookProfiles: StoryBookProfile[];
 	defaultStoryBookProfileId: string;
-	exportVersionByKey: Record<string, number>;
 }
 
 export const DEFAULT_SETTINGS: VaultBinderSettings = {
@@ -67,6 +67,7 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	enableStoryProfilePreviewCommand: true,
 	tagSelectionQuery: "#lorebook",
 	tagSelectionAudience: DEFAULT_AUDIENCE,
+	audienceCalloutGroupMap: "",
 	tagSelectionRequireAll: false,
 	tagSelectionSortMode: "path-asc",
 	bookOutputFolder: "vault-binder/exports",
@@ -77,7 +78,6 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	defaultExportProfileId: "default-profile",
 	storyBookProfiles: [createDefaultStoryBookProfile()],
 	defaultStoryBookProfileId: "default-story-profile",
-	exportVersionByKey: {},
 };
 
 export function ensureExportProfiles(settings: VaultBinderSettings): void {
@@ -93,8 +93,11 @@ export function ensureExportProfiles(settings: VaultBinderSettings): void {
 	);
 	settings.defaultBookLanguage = normalizeLanguageCode(settings.defaultBookLanguage);
 	settings.defaultBookCreator = settings.defaultBookCreator.trim();
-	settings.tagSelectionAudience = normalizeAudience(
+	settings.tagSelectionAudience = normalizeAudienceList(
 		(settings as { tagSelectionAudience?: unknown }).tagSelectionAudience
+	);
+	settings.audienceCalloutGroupMap = normalizeAudienceCalloutGroupMapSetting(
+		(settings as { audienceCalloutGroupMap?: unknown }).audienceCalloutGroupMap
 	);
 	if (!Array.isArray(settings.exportProfiles)) {
 		settings.exportProfiles = [];
@@ -107,7 +110,7 @@ export function ensureExportProfiles(settings: VaultBinderSettings): void {
 		for (const profile of settings.exportProfiles) {
 			profile.id = profile.id?.trim() || createExportProfileId();
 			profile.name = profile.name?.trim() || "New profile";
-			profile.audience = normalizeAudience((profile as { audience?: unknown }).audience);
+			profile.audience = normalizeAudienceList((profile as { audience?: unknown }).audience);
 			profile.tagQuery = profile.tagQuery?.trim() || "#lorebook";
 			profile.sortMode = normalizeChapterSortMode(profile.sortMode);
 		}
@@ -214,7 +217,7 @@ export function createNewStoryBookEntry(): StoryBookEntry {
 function normalizeStoryBookProfile(profile: StoryBookProfile): void {
 	profile.id = profile.id?.trim() || createStoryProfileId();
 	profile.name = profile.name?.trim() || "New story profile";
-	profile.audience = normalizeAudience((profile as { audience?: unknown }).audience);
+	profile.audience = normalizeAudienceList((profile as { audience?: unknown }).audience);
 	if (!Array.isArray(profile.entries)) {
 		profile.entries = [];
 	}
@@ -311,6 +314,11 @@ function readLegacyFolderValue(value: unknown): string {
 	return typeof value === "string" ? normalizeVaultFolderPath(value) : "";
 }
 
+function normalizeAudienceCalloutGroupMapSetting(value: unknown): string {
+	const candidate = typeof value === "string" ? value.replace(/\r\n/g, "\n") : "";
+	return candidate.trim();
+}
+
 export class VaultBinderSettingTab extends PluginSettingTab {
 	plugin: VaultBinderPlugin;
 
@@ -326,7 +334,9 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName("Book manager")
-			.setDesc("Open the dedicated page for managing wiki and story book profiles.")
+			.setDesc(
+				"Open the dedicated page for managing wiki/story books and audience callout mappings."
+			)
 			.addButton((button) =>
 				button.setButtonText("Open book manager page").onClick(async () => {
 					const { openBookManagerView } = await import("./ui/BookManagerView");

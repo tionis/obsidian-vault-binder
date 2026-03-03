@@ -17,10 +17,10 @@ This guide is the canonical developer reference for current plugin behavior. Kee
   - Chapter selection + link/image/backlink handling: `src/epub/tagQuerySelection.ts`
   - Story entry resolution/parsing: `src/epub/storyBookProfile.ts`
   - EPUB assembly: `src/epub/buildEpubBook.ts`, `src/epub/buildSingleChapterEpub.ts`
-  - Versioning: `src/epub/exportVersioning.ts`
+  - Identifier metadata helper: `src/epub/bookIdentifiers.ts`
 - Audience handling:
   - Audience normalization: `src/audience.ts`
-  - Audience directive filtering: `src/epub/audienceCensorship.ts`
+  - Audience callout filtering: `src/epub/audienceCensorship.ts`
 
 ## User-facing behavior contracts
 
@@ -36,14 +36,15 @@ This guide is the canonical developer reference for current plugin behavior. Kee
 - Wiki and story profile definitions are persisted as managed Markdown notes in `bookConfigFolder`.
 - Settings and profile defaults are normalized through `ensureExportProfiles`.
 
-## Versioning
+## Output and metadata
 
-- Versions are tracked per key:
-  - `note:<path>`
-  - `query:<normalized-tag-query>`
-  - `profile:<profile-id>`
-  - `story-profile:<profile-id>`
-- Export file naming appends `vN` and avoids collisions in output folder.
+- Exports always write to stable file names in the global output folder.
+- File names are derived from book name (or active note name) and overwrite existing files.
+- EPUB metadata includes:
+  - publication identifier (`dc:identifier`) derived from book ID
+  - book config ID (`dc:identifier`) when available
+  - export timestamp (`dc:date`)
+  - modified timestamp (`dcterms:modified`)
 
 ## Parsing and resolution contracts
 
@@ -79,16 +80,14 @@ Source: `src/epub/storyBookProfile.ts`
 Source: `src/epub/audienceCensorship.ts`
 
 - Applies before Fancy A Story node parsing and markdown fallback rendering.
-- Markers:
-  - `%% vault-binder:audience ... %%`
-  - `<!-- vault-binder:audience ... -->`
-  - End marker: `/vault-binder:audience` or `vault-binder:audience:end`
-- Rules:
-  - `include` / `only`: allow-list
-  - `exclude` / `hide`: deny-list
-  - bare tokens: treated as include
-- Stack-based nested directives supported.
-- Empty/invalid directive tokens are ignored (they do not fallback to default audience).
+- `audience` fields are comma-separated group lists; normalized by `normalizeAudienceList`.
+- Callout mappings are stored in settings field `audienceCalloutGroupMap` and edited through Book manager UI as `callout=group-list` rows.
+- Only top-level mapped callout blocks are audience-filtered.
+- A mapped callout block is included if mapped groups intersect selected audience groups.
+- Included mapped callout blocks are unwrapped into plain markdown content.
+- Excluded mapped callout blocks are removed.
+- Unmapped callouts are preserved unchanged.
+- If mapping is empty, censorship is skipped.
 
 ## Link and image resolution
 
@@ -125,4 +124,4 @@ Do not merge/commit behavior changes without these documentation updates.
   - Open Book manager and Help views
   - Run at least one wiki export and one story export
   - Verify config note persistence
-  - Verify audience directives on one sample note
+  - Verify mapped audience callouts on one sample note

@@ -6,7 +6,13 @@ import {
 	type WorkspaceLeaf,
 } from "obsidian";
 import type VaultBinderPlugin from "../main";
-import { normalizeAudience } from "../audience";
+import {
+	normalizeAudienceList,
+	normalizeCalloutName,
+	parseAudienceCalloutGroupMappingEntries,
+	parseAudienceList,
+	serializeAudienceCalloutGroupMappingEntries,
+} from "../audience";
 import { loadBookConfigsFromNotes, persistBookConfigsToNotes } from "../bookConfigNotes";
 import { exportActiveNoteAsEpub } from "../commands/exportActiveNoteAsEpub";
 import {
@@ -44,6 +50,11 @@ export const BOOK_MANAGER_VIEW_TYPE = "vault-binder-book-manager";
 
 type BookManagerTab = "wiki" | "story";
 
+interface AudienceMappingRow {
+	calloutName: string;
+	groupsText: string;
+}
+
 export class BookManagerView extends ItemView {
 	private activeTab: BookManagerTab = "wiki";
 	private readonly plugin: VaultBinderPlugin;
@@ -52,6 +63,7 @@ export class BookManagerView extends ItemView {
 	private buildProgressMessage = "No build running.";
 	private buildProgressTextEl: HTMLElement | null = null;
 	private buildProgressBarEl: HTMLProgressElement | null = null;
+	private audienceMappingDraftRows: AudienceMappingRow[] | null = null;
 
 	constructor(leaf: WorkspaceLeaf, plugin: VaultBinderPlugin) {
 		super(leaf);
@@ -91,7 +103,7 @@ export class BookManagerView extends ItemView {
 		});
 		contentEl.createEl("p", {
 			cls: "vault-binder-book-meta",
-			text: 'Audience directives: %% vault-binder:audience include=players %% ... %% /vault-binder:audience %%',
+			text: "Audience filtering uses mapped callout blocks (for example: > [!gm] ...).",
 		});
 		const outputFolder =
 			normalizeVaultFolderPath(this.plugin.settings.bookOutputFolder) || "vault root";
@@ -103,6 +115,7 @@ export class BookManagerView extends ItemView {
 		});
 		this.renderGlobalActions(contentEl);
 		this.renderBuildProgress(contentEl);
+		this.renderAudienceMappingCard(contentEl);
 
 		const tabs = contentEl.createDiv({ cls: "vault-binder-book-tabs" });
 		this.renderTabButton(tabs, "Wiki books", "wiki");
@@ -162,6 +175,61 @@ export class BookManagerView extends ItemView {
 		});
 		this.buildProgressBarEl.max = 1;
 		this.buildProgressBarEl.value = Math.max(0, Math.min(this.buildProgressFraction, 1));
+	}
+
+	private renderAudienceMappingCard(container: HTMLElement): void {
+		const card = container.createDiv({ cls: "vault-binder-book-card" });
+		card.createEl("h3", { text: "Audience callout mapping" });
+		card.createDiv({
+			cls: "vault-binder-book-meta",
+			text: "Map callout names to audience groups. Use comma-separated groups (for example: players,gm).",
+		});
+
+		const rows = this.readAudienceMappingRows();
+		for (let index = 0; index < rows.length; index += 1) {
+			const row = rows[index];
+			if (!row) {
+				continue;
+			}
+
+			const rowEl = card.createDiv({ cls: "vault-binder-mapping-row" });
+			const calloutInput = rowEl.createEl("input", { type: "text" });
+			calloutInput.placeholder = "Callout (for example: gm)";
+			calloutInput.value = row.calloutName;
+			calloutInput.addEventListener("blur", () => {
+				void this.updateAudienceMappingRow(rows, index, {
+					calloutName: normalizeCalloutName(calloutInput.value),
+				});
+			});
+
+			const groupsInput = rowEl.createEl("input", { type: "text" });
+			groupsInput.placeholder = "Groups (for example: gm,players)";
+			groupsInput.value = row.groupsText;
+			groupsInput.addEventListener("blur", () => {
+				void this.updateAudienceMappingRow(rows, index, {
+					groupsText: parseAudienceList(groupsInput.value).join(","),
+				});
+			});
+
+			new ButtonComponent(rowEl)
+				.setButtonText("Delete")
+				.setWarning()
+				.onClick(() => {
+					const updatedRows = rows.filter((_, rowIndex) => rowIndex !== index);
+					if (this.hasIncompleteAudienceMappingRows(updatedRows)) {
+						this.audienceMappingDraftRows = updatedRows;
+						this.render();
+						return;
+					}
+					void this.saveAudienceMappingRows(updatedRows);
+				});
+		}
+
+		const actions = card.createDiv({ cls: "vault-binder-book-actions" });
+		new ButtonComponent(actions).setButtonText("Add mapping").onClick(() => {
+			this.audienceMappingDraftRows = [...rows, { calloutName: "", groupsText: "" }];
+			this.render();
+		});
 	}
 
 	private renderTabButton(
@@ -246,7 +314,7 @@ export class BookManagerView extends ItemView {
 			}
 		);
 		this.renderTextInput(card, "Audience", this.plugin.settings.tagSelectionAudience, async (value) => {
-			this.plugin.settings.tagSelectionAudience = normalizeAudience(value);
+			this.plugin.settings.tagSelectionAudience = normalizeAudienceList(value);
 			await this.saveAndRender();
 		});
 		this.renderSelectInput(
@@ -333,7 +401,7 @@ export class BookManagerView extends ItemView {
 			await this.saveAndRender();
 		});
 		this.renderTextInput(card, "Audience", profile.audience, async (value) => {
-			profile.audience = normalizeAudience(value);
+			profile.audience = normalizeAudienceList(value);
 			await this.saveAndRender();
 		});
 		this.renderTagQueryInput(card, "Tag query", profile.tagQuery, async (value) => {
@@ -442,7 +510,7 @@ export class BookManagerView extends ItemView {
 			await this.saveAndRender();
 		});
 		this.renderTextInput(card, "Audience", profile.audience, async (value) => {
-			profile.audience = normalizeAudience(value);
+			profile.audience = normalizeAudienceList(value);
 			await this.saveAndRender();
 		});
 		const diagnostics = resolveStoryBookSelection(this.plugin, profile);
@@ -722,6 +790,74 @@ export class BookManagerView extends ItemView {
 		select.value = value;
 		select.addEventListener("change", () => {
 			void onSave(select.value);
+		});
+	}
+
+	private readAudienceMappingRows(): AudienceMappingRow[] {
+		if (this.audienceMappingDraftRows) {
+			return this.audienceMappingDraftRows.map((row) => ({ ...row }));
+		}
+
+		const entries = parseAudienceCalloutGroupMappingEntries(
+			this.plugin.settings.audienceCalloutGroupMap
+		);
+		const rows = entries.map((entry) => ({
+			calloutName: entry.calloutName,
+			groupsText: entry.groups.join(","),
+		}));
+		if (rows.length === 0) {
+			rows.push({
+				calloutName: "",
+				groupsText: "",
+			});
+		}
+		return rows;
+	}
+
+	private async updateAudienceMappingRow(
+		rows: AudienceMappingRow[],
+		index: number,
+		patch: Partial<AudienceMappingRow>
+	): Promise<void> {
+		const updatedRows = [...rows];
+		const current = updatedRows[index];
+		if (!current) {
+			return;
+		}
+
+		updatedRows[index] = {
+			calloutName:
+				patch.calloutName !== undefined ? patch.calloutName : current.calloutName,
+			groupsText: patch.groupsText !== undefined ? patch.groupsText : current.groupsText,
+		};
+		if (this.hasIncompleteAudienceMappingRows(updatedRows)) {
+			this.audienceMappingDraftRows = updatedRows;
+			this.render();
+			return;
+		}
+
+		await this.saveAudienceMappingRows(updatedRows);
+	}
+
+	private async saveAudienceMappingRows(rows: AudienceMappingRow[]): Promise<void> {
+		const serialized = serializeAudienceCalloutGroupMappingEntries(
+			rows.map((row) => ({
+				calloutName: normalizeCalloutName(row.calloutName),
+				groups: parseAudienceList(row.groupsText),
+			}))
+		);
+		this.audienceMappingDraftRows = null;
+		this.plugin.settings.audienceCalloutGroupMap = serialized;
+		await this.saveAndRender();
+	}
+
+	private hasIncompleteAudienceMappingRows(rows: AudienceMappingRow[]): boolean {
+		return rows.some((row) => {
+			const calloutName = normalizeCalloutName(row.calloutName);
+			const groups = parseAudienceList(row.groupsText);
+			const hasCalloutName = calloutName.length > 0;
+			const hasGroups = groups.length > 0;
+			return hasCalloutName !== hasGroups;
 		});
 	}
 

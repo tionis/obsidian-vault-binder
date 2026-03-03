@@ -8,6 +8,8 @@ export interface SingleChapterEpubInput {
 	creator?: string;
 	language?: string;
 	identifier?: string;
+	bookConfigId?: string;
+	exportedAt?: Date;
 	modified?: Date;
 }
 
@@ -17,6 +19,8 @@ export function buildSingleChapterEpub(input: SingleChapterEpubInput): Uint8Arra
 		creator: input.creator,
 		language: input.language,
 		identifier: input.identifier,
+		bookConfigId: input.bookConfigId,
+		exportedAt: input.exportedAt,
 		modified: input.modified,
 		assets: input.assets,
 		chapters: [
@@ -36,6 +40,8 @@ export async function buildSingleChapterEpubAsync(
 		creator: input.creator,
 		language: input.language,
 		identifier: input.identifier,
+		bookConfigId: input.bookConfigId,
+		exportedAt: input.exportedAt,
 		modified: input.modified,
 		assets: input.assets,
 		chapters: [

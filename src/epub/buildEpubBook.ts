@@ -19,6 +19,8 @@ export interface EpubBookInput {
 	creator?: string;
 	language?: string;
 	identifier?: string;
+	bookConfigId?: string;
+	exportedAt?: Date;
 	modified?: Date;
 }
 
@@ -51,9 +53,11 @@ export async function buildEpubBookAsync(input: EpubBookInput): Promise<Uint8Arr
 
 function buildArchive(input: EpubBookInput): { archive: Zippable; modifiedDate: Date } {
 	const language = input.language ?? "en";
-	const modifiedDate = input.modified ?? new Date();
+	const exportedDate = input.exportedAt ?? new Date();
+	const modifiedDate = input.modified ?? exportedDate;
 	const identifier = input.identifier ?? buildPublicationIdentifier();
 	const modified = toEpubModified(modifiedDate);
+	const exportedAt = toEpubModified(exportedDate);
 	const assets = input.assets ?? [];
 
 	const chapterEntries = input.chapters.map((chapter, index) => ({
@@ -69,6 +73,8 @@ function buildArchive(input: EpubBookInput): { archive: Zippable; modifiedDate: 
 		creator: input.creator ?? null,
 		language,
 		identifier,
+		bookConfigId: input.bookConfigId ?? null,
+		exportedAt,
 		modified,
 		chapters: chapterEntries.map((entry) => ({
 			id: entry.itemId,
@@ -120,6 +126,8 @@ function buildContentOpf(args: {
 	creator: string | null;
 	language: string;
 	identifier: string;
+	bookConfigId: string | null;
+	exportedAt: string;
 	modified: string;
 	chapters: Array<{ id: string; href: string }>;
 	assets: Array<{ id: string; href: string; mediaType: string }>;
@@ -141,6 +149,9 @@ function buildContentOpf(args: {
 		.map((chapter) => `<itemref idref="${escapeXml(chapter.id)}"/>`)
 		.join("\n\t\t");
 	const creatorTag = args.creator ? `\n\t\t<dc:creator>${escapeXml(args.creator)}</dc:creator>` : "";
+	const bookConfigIdTag = args.bookConfigId
+		? `\n\t\t<dc:identifier id="vault-binder-book-id">${escapeXml(args.bookConfigId)}</dc:identifier>`
+		: "";
 
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="${escapeXml(
@@ -148,9 +159,11 @@ function buildContentOpf(args: {
 	)}">
 	<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 		<dc:identifier id="pub-id">${escapeXml(args.identifier)}</dc:identifier>
+		${bookConfigIdTag}
 		<dc:title>${escapeXml(args.title)}</dc:title>
 		${creatorTag}
 		<dc:language>${escapeXml(args.language)}</dc:language>
+		<dc:date>${escapeXml(args.exportedAt)}</dc:date>
 		<meta property="dcterms:modified">${escapeXml(args.modified)}</meta>
 	</metadata>
 	<manifest>
