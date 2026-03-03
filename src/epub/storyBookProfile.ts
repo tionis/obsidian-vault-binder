@@ -133,15 +133,15 @@ function resolveStoryNotePath(plugin: VaultBinderPlugin, notePath: string): TFil
 		return null;
 	}
 
-	const byLinkpath = plugin.app.metadataCache.getFirstLinkpathDest(linkpath, "");
-	if (byLinkpath) {
-		return byLinkpath;
-	}
-
 	const candidatePath = linkpath.endsWith(".md") ? linkpath : `${linkpath}.md`;
 	const byExactPath = plugin.app.vault.getAbstractFileByPath(normalizePath(candidatePath));
 	if (byExactPath instanceof TFile && byExactPath.extension === "md") {
 		return byExactPath;
+	}
+
+	const byLinkpath = plugin.app.metadataCache.getFirstLinkpathDest(linkpath, "");
+	if (byLinkpath) {
+		return byLinkpath;
 	}
 
 	return null;
