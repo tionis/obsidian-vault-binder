@@ -135,6 +135,17 @@ function createDefaultExportProfile(tagQuery: string): EpubExportProfile {
 	};
 }
 
+export function createNewExportProfile(tagQuery = "#lorebook"): EpubExportProfile {
+	return {
+		id: createExportProfileId(),
+		name: "New profile",
+		tagQuery: tagQuery.trim().length > 0 ? tagQuery : "#lorebook",
+		requireAllTags: false,
+		outputFolder: "",
+		sortMode: "path-asc",
+	};
+}
+
 function createExportProfileId(): string {
 	if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
 		return crypto.randomUUID();
@@ -157,11 +168,28 @@ function createDefaultStoryBookProfile(): StoryBookProfile {
 	};
 }
 
+export function createNewStoryBookProfile(): StoryBookProfile {
+	return {
+		id: createStoryProfileId(),
+		name: "New story profile",
+		outputFolder: "",
+		entries: [createNewStoryBookEntry()],
+	};
+}
+
 function createStoryEntryId(): string {
 	if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
 		return crypto.randomUUID();
 	}
 	return `story-entry-${Date.now()}`;
+}
+
+export function createNewStoryBookEntry(): StoryBookEntry {
+	return {
+		id: createStoryEntryId(),
+		title: "",
+		notePaths: "",
+	};
 }
 
 function normalizeStoryBookProfile(profile: StoryBookProfile): void {
@@ -230,6 +258,16 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 		containerEl.empty();
 		ensureExportProfiles(this.plugin.settings);
+
+		new Setting(containerEl)
+			.setName("Book manager")
+			.setDesc("Open the dedicated interface for managing wiki and story book profiles.")
+			.addButton((button) =>
+				button.setButtonText("Open book manager").onClick(async () => {
+					const { BookManagerModal } = await import("./ui/BookManagerModal");
+					new BookManagerModal(this.plugin).open();
+				})
+			);
 
 		new Setting(containerEl)
 			.setName("Enable fancy a story analyzer command")

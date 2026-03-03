@@ -12,3 +12,91 @@ If your plugin does not need CSS, delete this file.
 	overflow: auto;
 	white-space: pre-wrap;
 }
+
+.vault-binder-book-tabs {
+	display: flex;
+	gap: 0.5rem;
+	margin-bottom: 0.75rem;
+}
+
+.vault-binder-book-panel {
+	display: grid;
+	gap: 0.9rem;
+}
+
+.vault-binder-book-toolbar {
+	display: flex;
+	justify-content: flex-end;
+}
+
+.vault-binder-book-card {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 8px;
+	padding: 0.8rem;
+}
+
+.vault-binder-book-card h3 {
+	margin: 0 0 0.25rem 0;
+}
+
+.vault-binder-book-card h4 {
+	margin: 0.7rem 0 0.4rem 0;
+}
+
+.vault-binder-book-meta {
+	color: var(--text-muted);
+	font-size: 0.85rem;
+	margin-bottom: 0.5rem;
+}
+
+.vault-binder-book-warning {
+	color: var(--text-error);
+	font-size: 0.85rem;
+	margin-bottom: 0.5rem;
+}
+
+.vault-binder-book-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	margin-bottom: 0.55rem;
+}
+
+.vault-binder-field {
+	display: grid;
+	gap: 0.2rem;
+	margin-bottom: 0.5rem;
+}
+
+.vault-binder-field label {
+	color: var(--text-muted);
+	font-size: 0.85rem;
+}
+
+.vault-binder-field input[type="text"],
+.vault-binder-field textarea,
+.vault-binder-field select {
+	width: 100%;
+}
+
+.vault-binder-field-inline {
+	align-items: center;
+	grid-template-columns: 1fr auto;
+}
+
+.vault-binder-entry-card {
+	border: 1px dashed var(--background-modifier-border);
+	border-radius: 6px;
+	padding: 0.55rem;
+	margin-bottom: 0.55rem;
+}
+
+.vault-binder-entry-card h5 {
+	margin: 0 0 0.35rem 0;
+}
+
+.vault-binder-story-preview {
+	max-height: 60vh;
+	overflow: auto;
+	white-space: pre-wrap;
+}

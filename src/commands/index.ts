@@ -9,11 +9,18 @@ import {
 	exportDefaultStoryBookProfileAsEpub,
 	exportStoryBookProfileAsEpub,
 } from "./exportStoryBookProfileAsEpub";
+import { openBookManager } from "./openBookManager";
 import { previewStoryBookProfileSelection } from "./previewStoryBookProfileSelection";
 import { exportTagSelectionAsEpub } from "./exportTagSelectionAsEpub";
 import { previewSupportedXhtml } from "./previewSupportedXhtml";
 
 export function registerCommands(plugin: VaultBinderPlugin): void {
+	plugin.addCommand({
+		id: "open-book-manager",
+		name: "Open book manager",
+		callback: () => openBookManager(plugin),
+	});
+
 	if (plugin.settings.enableFancyStoryAnalyzer) {
 		plugin.addCommand({
 			id: "analyze-fancy-a-story-features",
