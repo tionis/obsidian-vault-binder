@@ -38,6 +38,7 @@ export interface VaultBinderSettings {
 	enableTagSelectionEpubExportCommand: boolean;
 	enableProfileEpubExportCommand: boolean;
 	enableStoryProfileEpubExportCommand: boolean;
+	enableStoryProfilePreviewCommand: boolean;
 	tagSelectionQuery: string;
 	tagSelectionRequireAll: boolean;
 	tagSelectionSortMode: EpubChapterSortMode;
@@ -58,6 +59,7 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	enableTagSelectionEpubExportCommand: true,
 	enableProfileEpubExportCommand: true,
 	enableStoryProfileEpubExportCommand: true,
+	enableStoryProfilePreviewCommand: true,
 	tagSelectionQuery: "#lorebook",
 	tagSelectionRequireAll: false,
 	tagSelectionSortMode: "path-asc",
@@ -530,6 +532,18 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
+			.setName("Enable story profile preview command")
+			.setDesc("Adds a command that previews story chapter order and selection diagnostics.")
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.enableStoryProfilePreviewCommand)
+					.onChange(async (value) => {
+						this.plugin.settings.enableStoryProfilePreviewCommand = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
 			.setName("Default story profile")
 			.setDesc("Used by the one-click default story profile export command.")
 			.addDropdown((dropdown) => {
@@ -587,6 +601,46 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 				new Setting(entryContainer).setName(`Entry ${entryIndex + 1}`).setHeading();
 
 				new Setting(entryContainer)
+					.setName("Entry order")
+					.setDesc("Move this entry up or down in story order.")
+					.addButton((button) =>
+						button.setButtonText("Move up").onClick(async () => {
+							if (entryIndex === 0) {
+								return;
+							}
+
+							const previous = profile.entries[entryIndex - 1];
+							const current = profile.entries[entryIndex];
+							if (!previous || !current) {
+								return;
+							}
+
+							profile.entries[entryIndex - 1] = current;
+							profile.entries[entryIndex] = previous;
+							await this.plugin.saveSettings();
+							this.display();
+						})
+					)
+					.addButton((button) =>
+						button.setButtonText("Move down").onClick(async () => {
+							if (entryIndex >= profile.entries.length - 1) {
+								return;
+							}
+
+							const next = profile.entries[entryIndex + 1];
+							const current = profile.entries[entryIndex];
+							if (!next || !current) {
+								return;
+							}
+
+							profile.entries[entryIndex + 1] = current;
+							profile.entries[entryIndex] = next;
+							await this.plugin.saveSettings();
+							this.display();
+						})
+					);
+
+				new Setting(entryContainer)
 					.setName("Entry title")
 					.setDesc(
 						"Optional label used for profile organization and chapter naming."
@@ -604,11 +658,13 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 				new Setting(entryContainer)
 					.setName("Note paths")
 					.setDesc(
-						"Ordered note paths, separated by new lines or commas. Use one path for a single-note story, or multiple for chaptered stories."
+						"Ordered note paths, separated by new lines or commas. Set chapter titles with path => title, or with wikilink aliases."
 					)
 					.addTextArea((textArea) =>
 						textArea
-							.setPlaceholder("stories/red-moon/chapter-1.md\nstories/red-moon/chapter-2.md")
+							.setPlaceholder(
+								"stories/red-moon/chapter-1.md => Dawn\n[[stories/red-moon/chapter-2|Dusk]]"
+							)
 							.setValue(entry.notePaths)
 							.onChange(async (value) => {
 								entry.notePaths = value.trim();

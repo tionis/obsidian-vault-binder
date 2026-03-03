@@ -9,6 +9,7 @@ import {
 	exportDefaultStoryBookProfileAsEpub,
 	exportStoryBookProfileAsEpub,
 } from "./exportStoryBookProfileAsEpub";
+import { previewStoryBookProfileSelection } from "./previewStoryBookProfileSelection";
 import { exportTagSelectionAsEpub } from "./exportTagSelectionAsEpub";
 import { previewSupportedXhtml } from "./previewSupportedXhtml";
 
@@ -70,6 +71,14 @@ export function registerCommands(plugin: VaultBinderPlugin): void {
 			id: "export-default-story-book-profile-as-epub",
 			name: "Export default story book profile as epub",
 			callback: async () => exportDefaultStoryBookProfileAsEpub(plugin),
+		});
+	}
+
+	if (plugin.settings.enableStoryProfilePreviewCommand) {
+		plugin.addCommand({
+			id: "preview-story-book-profile-selection",
+			name: "Preview story book profile selection",
+			callback: async () => previewStoryBookProfileSelection(plugin),
 		});
 	}
 }

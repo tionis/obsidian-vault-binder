@@ -10,15 +10,20 @@ export interface ResolvedStoryBookSelection {
 	emptyEntryCount: number;
 }
 
+interface ParsedStoryNoteRef {
+	path: string;
+	chapterTitle: string | null;
+}
+
 export function parseStoryNotePaths(rawValue: string): string[] {
-	return [
-		...new Set(
-			rawValue
-				.split(/[\r\n,]+/)
-				.map((part) => normalizeStoryNotePath(part))
-				.filter(Boolean)
-		),
-	];
+	return parseStoryNoteRefs(rawValue).map((entry) => entry.path);
+}
+
+function parseStoryNoteRefs(rawValue: string): ParsedStoryNoteRef[] {
+	return rawValue
+		.split(/[\r\n,]+/)
+		.map((part) => parseStoryNoteRef(part))
+		.filter((entry): entry is ParsedStoryNoteRef => Boolean(entry));
 }
 
 export function resolveStoryBookSelection(
@@ -33,16 +38,16 @@ export function resolveStoryBookSelection(
 	let emptyEntryCount = 0;
 
 	for (const entry of profile.entries) {
-		const notePaths = parseStoryNotePaths(entry.notePaths);
-		if (notePaths.length === 0) {
+		const noteRefs = parseStoryNoteRefs(entry.notePaths);
+		if (noteRefs.length === 0) {
 			emptyEntryCount += 1;
 			continue;
 		}
 
-		for (const notePath of notePaths) {
-			const file = resolveStoryNotePath(plugin, notePath);
+		for (const noteRef of noteRefs) {
+			const file = resolveStoryNotePath(plugin, noteRef.path);
 			if (!file) {
-				missingPaths.push(notePath);
+				missingPaths.push(noteRef.path);
 				continue;
 			}
 
@@ -53,10 +58,15 @@ export function resolveStoryBookSelection(
 
 			seenFilePaths.add(file.path);
 			files.push(file);
+			if (noteRef.chapterTitle) {
+				chapterTitleByPath.set(file.path, noteRef.chapterTitle);
+				continue;
+			}
+
 			const entryTitle = entry.title.trim();
 			if (entryTitle.length > 0) {
 				const chapterTitle =
-					notePaths.length === 1
+					noteRefs.length === 1
 						? entryTitle
 						: `${entryTitle} - ${file.basename}`;
 				chapterTitleByPath.set(file.path, chapterTitle);
@@ -71,6 +81,50 @@ export function resolveStoryBookSelection(
 		duplicateCount,
 		emptyEntryCount,
 	};
+}
+
+function parseStoryNoteRef(rawValue: string): ParsedStoryNoteRef | null {
+	const trimmed = rawValue.trim();
+	if (!trimmed) {
+		return null;
+	}
+
+	const titleSeparatorIndex = trimmed.indexOf("=>");
+	const pathPart =
+		titleSeparatorIndex >= 0 ? trimmed.slice(0, titleSeparatorIndex).trim() : trimmed;
+	const chapterTitlePart =
+		titleSeparatorIndex >= 0
+			? trimmed.slice(titleSeparatorIndex + 2).trim()
+			: "";
+	const wikilinkAlias = extractWikilinkAlias(pathPart);
+	const path = normalizeStoryNotePath(pathPart);
+	if (!path) {
+		return null;
+	}
+
+	return {
+		path,
+		chapterTitle:
+			chapterTitlePart.length > 0
+				? chapterTitlePart
+				: wikilinkAlias,
+	};
+}
+
+function extractWikilinkAlias(value: string): string | null {
+	const trimmed = value.trim();
+	if (!trimmed.startsWith("[[") || !trimmed.endsWith("]]")) {
+		return null;
+	}
+
+	const inner = trimmed.slice(2, -2);
+	const aliasIndex = inner.indexOf("|");
+	if (aliasIndex < 0) {
+		return null;
+	}
+
+	const alias = inner.slice(aliasIndex + 1).trim();
+	return alias.length > 0 ? alias : null;
 }
 
 function resolveStoryNotePath(plugin: VaultBinderPlugin, notePath: string): TFile | null {

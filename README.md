@@ -59,9 +59,12 @@ Each story profile includes:
 - Optional output folder
 - Ordered entries with optional entry title
 - Note paths per entry (newline or comma separated)
+- Optional per-note chapter title override syntax: `path/to/note.md => Chapter title`
+- Optional wikilink alias syntax for chapter title: `[[path/to/note|Chapter title]]`
 
 Use the command **Export story book profile as epub** to select and export a story profile.
 Use **Export default story book profile as epub** for one-click export of the configured default story profile.
+Use **Preview story book profile selection** to inspect chapter ordering and missing paths before export.
 
 ## Supported rendering (in progress)
 
