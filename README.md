@@ -9,6 +9,7 @@ Obsidian community plugin to compile wiki-style notes into EPUB ebooks.
 - Export the active note as a single-chapter EPUB.
 - Export a tag-selected collection as a multi-chapter EPUB.
 - Export a configured profile (name + tag query + match mode + output folder) as a multi-chapter EPUB.
+- Export curated story-book profiles with explicit ordered note entries.
 - Auto-increment export versions per note/query/profile (`v1`, `v2`, ...).
 - Embed referenced image assets directly in EPUB output for supported image-based nodes.
 - Apply configurable default EPUB metadata (language and creator) across exports.
@@ -47,6 +48,20 @@ Each profile includes:
 
 Use the command **Export book profile as epub** to select and export a profile.
 Use **Export default book profile as epub** for one-click export of the configured default profile.
+
+## Story profile export
+
+Story profiles are configured in plugin settings under **Story book profiles**.
+
+Each story profile includes:
+
+- Name (used in book title and file name)
+- Optional output folder
+- Ordered entries with optional entry title
+- Note paths per entry (newline or comma separated)
+
+Use the command **Export story book profile as epub** to select and export a story profile.
+Use **Export default story book profile as epub** for one-click export of the configured default story profile.
 
 ## Supported rendering (in progress)
 

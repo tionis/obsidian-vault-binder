@@ -18,12 +18,26 @@ export interface EpubExportProfile {
 	sortMode: EpubChapterSortMode;
 }
 
+export interface StoryBookEntry {
+	id: string;
+	title: string;
+	notePaths: string;
+}
+
+export interface StoryBookProfile {
+	id: string;
+	name: string;
+	outputFolder: string;
+	entries: StoryBookEntry[];
+}
+
 export interface VaultBinderSettings {
 	enableFancyStoryAnalyzer: boolean;
 	enableXhtmlPreviewCommand: boolean;
 	enableEpubExportCommand: boolean;
 	enableTagSelectionEpubExportCommand: boolean;
 	enableProfileEpubExportCommand: boolean;
+	enableStoryProfileEpubExportCommand: boolean;
 	tagSelectionQuery: string;
 	tagSelectionRequireAll: boolean;
 	tagSelectionSortMode: EpubChapterSortMode;
@@ -32,6 +46,8 @@ export interface VaultBinderSettings {
 	defaultBookCreator: string;
 	exportProfiles: EpubExportProfile[];
 	defaultExportProfileId: string;
+	storyBookProfiles: StoryBookProfile[];
+	defaultStoryBookProfileId: string;
 	exportVersionByKey: Record<string, number>;
 }
 
@@ -41,6 +57,7 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	enableEpubExportCommand: true,
 	enableTagSelectionEpubExportCommand: true,
 	enableProfileEpubExportCommand: true,
+	enableStoryProfileEpubExportCommand: true,
 	tagSelectionQuery: "#lorebook",
 	tagSelectionRequireAll: false,
 	tagSelectionSortMode: "path-asc",
@@ -49,6 +66,8 @@ export const DEFAULT_SETTINGS: VaultBinderSettings = {
 	defaultBookCreator: "",
 	exportProfiles: [createDefaultExportProfile("#lorebook")],
 	defaultExportProfileId: "default-profile",
+	storyBookProfiles: [createDefaultStoryBookProfile()],
+	defaultStoryBookProfileId: "default-story-profile",
 	exportVersionByKey: {},
 };
 
@@ -56,9 +75,19 @@ export function ensureExportProfiles(settings: VaultBinderSettings): void {
 	settings.tagSelectionSortMode = normalizeChapterSortMode(settings.tagSelectionSortMode);
 	settings.defaultBookLanguage = normalizeLanguageCode(settings.defaultBookLanguage);
 	settings.defaultBookCreator = settings.defaultBookCreator.trim();
+	if (!Array.isArray(settings.exportProfiles)) {
+		settings.exportProfiles = [];
+	}
+	if (!Array.isArray(settings.storyBookProfiles)) {
+		settings.storyBookProfiles = [];
+	}
 
 	if (settings.exportProfiles.length > 0) {
 		for (const profile of settings.exportProfiles) {
+			profile.id = profile.id?.trim() || createExportProfileId();
+			profile.name = profile.name?.trim() || "New profile";
+			profile.tagQuery = profile.tagQuery?.trim() || "#lorebook";
+			profile.outputFolder = profile.outputFolder?.trim() || "";
 			profile.sortMode = normalizeChapterSortMode(profile.sortMode);
 		}
 
@@ -68,12 +97,29 @@ export function ensureExportProfiles(settings: VaultBinderSettings): void {
 		if (!hasDefault) {
 			settings.defaultExportProfileId = settings.exportProfiles[0]?.id ?? "default-profile";
 		}
-		return;
+	} else {
+		const defaultProfile = createDefaultExportProfile(settings.tagSelectionQuery);
+		settings.exportProfiles = [defaultProfile];
+		settings.defaultExportProfileId = defaultProfile.id;
 	}
 
-	const defaultProfile = createDefaultExportProfile(settings.tagSelectionQuery);
-	settings.exportProfiles = [defaultProfile];
-	settings.defaultExportProfileId = defaultProfile.id;
+	if (settings.storyBookProfiles.length > 0) {
+		for (const profile of settings.storyBookProfiles) {
+			normalizeStoryBookProfile(profile);
+		}
+
+		const hasDefaultStory = settings.storyBookProfiles.some(
+			(profile) => profile.id === settings.defaultStoryBookProfileId
+		);
+		if (!hasDefaultStory) {
+			settings.defaultStoryBookProfileId =
+				settings.storyBookProfiles[0]?.id ?? "default-story-profile";
+		}
+	} else {
+		const defaultStoryProfile = createDefaultStoryBookProfile();
+		settings.storyBookProfiles = [defaultStoryProfile];
+		settings.defaultStoryBookProfileId = defaultStoryProfile.id;
+	}
 }
 
 function createDefaultExportProfile(tagQuery: string): EpubExportProfile {
@@ -92,6 +138,58 @@ function createExportProfileId(): string {
 		return crypto.randomUUID();
 	}
 	return `profile-${Date.now()}`;
+}
+
+function createDefaultStoryBookProfile(): StoryBookProfile {
+	return {
+		id: "default-story-profile",
+		name: "Default story book",
+		outputFolder: "",
+		entries: [
+			{
+				id: "default-story-entry",
+				title: "",
+				notePaths: "",
+			},
+		],
+	};
+}
+
+function createStoryEntryId(): string {
+	if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+		return crypto.randomUUID();
+	}
+	return `story-entry-${Date.now()}`;
+}
+
+function normalizeStoryBookProfile(profile: StoryBookProfile): void {
+	profile.id = profile.id?.trim() || createStoryProfileId();
+	profile.name = profile.name?.trim() || "New story profile";
+	profile.outputFolder = profile.outputFolder?.trim() || "";
+	if (!Array.isArray(profile.entries)) {
+		profile.entries = [];
+	}
+
+	for (const entry of profile.entries) {
+		entry.id = entry.id?.trim() || createStoryEntryId();
+		entry.title = entry.title?.trim() || "";
+		entry.notePaths = entry.notePaths?.trim() || "";
+	}
+
+	if (profile.entries.length === 0) {
+		profile.entries.push({
+			id: createStoryEntryId(),
+			title: "",
+			notePaths: "",
+		});
+	}
+}
+
+function createStoryProfileId(): string {
+	if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+		return crypto.randomUUID();
+	}
+	return `story-profile-${Date.now()}`;
 }
 
 function normalizeChapterSortMode(value: unknown): EpubChapterSortMode {
@@ -412,6 +510,174 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 						requireAllTags: false,
 						outputFolder: "",
 						sortMode: "path-asc",
+					});
+					ensureExportProfiles(this.plugin.settings);
+					await this.plugin.saveSettings();
+					this.display();
+				})
+			);
+
+		new Setting(containerEl)
+			.setName("Enable story profile epub export command")
+			.setDesc("Adds commands for exporting curated story book profiles.")
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.enableStoryProfileEpubExportCommand)
+					.onChange(async (value) => {
+						this.plugin.settings.enableStoryProfileEpubExportCommand = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Default story profile")
+			.setDesc("Used by the one-click default story profile export command.")
+			.addDropdown((dropdown) => {
+				for (const profile of this.plugin.settings.storyBookProfiles) {
+					const label = profile.name.trim().length > 0 ? profile.name : profile.id;
+					dropdown.addOption(profile.id, label);
+				}
+
+				dropdown
+					.setValue(this.plugin.settings.defaultStoryBookProfileId)
+					.onChange(async (value) => {
+						this.plugin.settings.defaultStoryBookProfileId = value;
+						await this.plugin.saveSettings();
+					});
+			});
+
+		new Setting(containerEl)
+			.setName("Story book profiles")
+			.setHeading()
+			.setDesc(
+				"Story profiles define an explicit ordered chapter list using one or more notes per entry."
+			);
+
+		this.plugin.settings.storyBookProfiles.forEach((profile, index) => {
+			const profileContainer = containerEl.createDiv();
+			new Setting(profileContainer).setName(`Story profile ${index + 1}`).setHeading();
+
+			new Setting(profileContainer)
+				.setName("Name")
+				.addText((text) =>
+					text
+						.setPlaceholder("Anthology volume 1")
+						.setValue(profile.name)
+						.onChange(async (value) => {
+							profile.name = value.trim();
+							await this.plugin.saveSettings();
+						})
+				);
+
+			new Setting(profileContainer)
+				.setName("Output folder")
+				.setDesc("Optional vault-relative folder for epub output.")
+				.addText((text) =>
+					text
+						.setPlaceholder("Exports folder")
+						.setValue(profile.outputFolder)
+						.onChange(async (value) => {
+							profile.outputFolder = value.trim();
+							await this.plugin.saveSettings();
+						})
+				);
+
+			profile.entries.forEach((entry, entryIndex) => {
+				const entryContainer = profileContainer.createDiv();
+				new Setting(entryContainer).setName(`Entry ${entryIndex + 1}`).setHeading();
+
+				new Setting(entryContainer)
+					.setName("Entry title")
+					.setDesc(
+						"Optional label used for profile organization and chapter naming."
+					)
+					.addText((text) =>
+						text
+							.setPlaceholder("The red moon")
+							.setValue(entry.title)
+							.onChange(async (value) => {
+								entry.title = value.trim();
+								await this.plugin.saveSettings();
+							})
+					);
+
+				new Setting(entryContainer)
+					.setName("Note paths")
+					.setDesc(
+						"Ordered note paths, separated by new lines or commas. Use one path for a single-note story, or multiple for chaptered stories."
+					)
+					.addTextArea((textArea) =>
+						textArea
+							.setPlaceholder("stories/red-moon/chapter-1.md\nstories/red-moon/chapter-2.md")
+							.setValue(entry.notePaths)
+							.onChange(async (value) => {
+								entry.notePaths = value.trim();
+								await this.plugin.saveSettings();
+							})
+					);
+
+				new Setting(entryContainer)
+					.setName("Delete entry")
+					.setDesc("Remove this story entry from the profile.")
+					.addButton((button) =>
+						button
+							.setButtonText("Delete entry")
+							.setWarning()
+							.onClick(async () => {
+								profile.entries = profile.entries.filter((item) => item.id !== entry.id);
+								normalizeStoryBookProfile(profile);
+								await this.plugin.saveSettings();
+								this.display();
+							})
+					);
+			});
+
+			new Setting(profileContainer)
+				.setName("Add entry")
+				.addButton((button) =>
+					button.setButtonText("Add entry").onClick(async () => {
+						profile.entries.push({
+							id: createStoryEntryId(),
+							title: "",
+							notePaths: "",
+						});
+						await this.plugin.saveSettings();
+						this.display();
+					})
+				);
+
+			new Setting(profileContainer)
+				.setName("Delete story profile")
+				.setDesc("Remove this story profile.")
+				.addButton((button) =>
+					button
+						.setButtonText("Delete profile")
+						.setWarning()
+						.onClick(async () => {
+							this.plugin.settings.storyBookProfiles =
+								this.plugin.settings.storyBookProfiles.filter((item) => item.id !== profile.id);
+							ensureExportProfiles(this.plugin.settings);
+							await this.plugin.saveSettings();
+							this.display();
+						})
+				);
+		});
+
+		new Setting(containerEl)
+			.setName("Add story profile")
+			.addButton((button) =>
+				button.setButtonText("Add profile").onClick(async () => {
+					this.plugin.settings.storyBookProfiles.push({
+						id: createStoryProfileId(),
+						name: "New story profile",
+						outputFolder: "",
+						entries: [
+							{
+								id: createStoryEntryId(),
+								title: "",
+								notePaths: "",
+							},
+						],
 					});
 					ensureExportProfiles(this.plugin.settings);
 					await this.plugin.saveSettings();

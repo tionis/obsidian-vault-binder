@@ -33,6 +33,7 @@ Implementation principle:
 - Single-note EPUB export.
 - Query-based multi-note EPUB export.
 - Reusable export profiles with default profile command.
+- Story book profiles with explicit ordered entries and export commands.
 - Export version increments per note/query/profile key.
 - Embedded image assets for supported nodes.
 - Chapter sorting (path/title/modified).

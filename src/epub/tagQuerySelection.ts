@@ -44,11 +44,13 @@ export async function buildRenderableChapters(
 	files: TFile[]
 ): Promise<{
 	chapters: EpubBookChapter[];
+	chapterSourcePaths: string[];
 	assets: EpubBookAsset[];
 	skipped: number;
 	unresolvedImageCount: number;
 }> {
 	const chapters: EpubBookChapter[] = [];
+	const chapterSourcePaths: string[] = [];
 	const parsedFiles: Array<{ file: TFile; markdown: string; nodes: SupportedNode[] }> = [];
 	const imageCollector = new EpubImageAssetCollector(plugin);
 	let skipped = 0;
@@ -82,6 +84,7 @@ export async function buildRenderableChapters(
 				title: file.basename,
 				xhtml: renderPlainMarkdownFallbackAsXhtml(markdown, file.basename),
 			});
+			chapterSourcePaths.push(file.path);
 			continue;
 		}
 
@@ -98,10 +101,12 @@ export async function buildRenderableChapters(
 					resolveNoteLinkForExport(plugin, file, linkTarget, chapterHrefByPath),
 			}),
 		});
+		chapterSourcePaths.push(file.path);
 	}
 
 	return {
 		chapters,
+		chapterSourcePaths,
 		assets: imageCollector.getAssets(),
 		skipped,
 		unresolvedImageCount,
