@@ -43,8 +43,8 @@ Status: in progress
 - [x] Move fallback rendering from plain text to structured XHTML.
 - [x] Resolve internal links for fallback markdown and common link variants.
 - [ ] Extend link resolution coverage in remaining supported-node text fields.
-- [ ] Build asset coverage matrix (PNG/JPEG/GIF/SVG/WebP) and finalize unresolved media behavior.
-- [ ] Add regression fixtures for tables, in-table images, and mixed callout/fallback chapters.
+- [x] Build asset coverage matrix (PNG/JPEG/GIF/SVG/WebP) and finalize unresolved media behavior.
+- [x] Add regression fixtures for tables, in-table images, and mixed callout/fallback chapters.
 
 Exit criteria:
 
@@ -55,7 +55,7 @@ Exit criteria:
 
 Status: in progress
 
-- [ ] Complete feature audit against `docs/feature-matrix.md` (implemented/partial/missing).
+- [x] Complete feature audit against `docs/feature-matrix.md` (implemented/partial/missing).
 - [ ] Improve complex layout fidelity (timeline variants, infobox modes, family tree readability, movie script details).
 - [ ] Formalize custom sheet rendering architecture (starting with autopsy sheet).
 
@@ -69,8 +69,8 @@ Status: in progress
 
 - [x] Replace versioned outputs with stable overwrite-by-name exports.
 - [x] Embed book IDs and export timestamps in metadata.
-- [ ] Add optional collision policy (`overwrite` default, optional backup copy mode).
-- [ ] Add explicit sync-safe defaults guidance and settings hints.
+- [x] Keep overwrite-only collision policy (backup mode de-scoped for now).
+- [x] Add explicit sync-safe defaults guidance and settings hints.
 - [ ] Add optional cleanup/retention command for users who want vault artifact pruning.
 
 Exit criteria:
@@ -130,12 +130,10 @@ Exit criteria:
 
 Goal: harden exports for sustained campaign usage.
 
-1. Complete feature-matrix audit and mark true implementation status.
-2. Add asset coverage matrix + unresolved media policy docs.
-3. Add sync-safe defaults section in README/help/settings.
-4. Add targeted regression fixtures for links/tables/images.
-5. Define and implement optional export backup mode.
-6. Establish initial parser/renderer snapshot tests.
+1. Extend link resolution inside supported-node text fields.
+2. Improve high-impact theme fidelity gaps (timeline/infobox/family tree/movie script).
+3. Establish initial parser/renderer snapshot tests.
+4. Add integration tests for multi-chapter package structure.
 
 ## Release checkpoints
 

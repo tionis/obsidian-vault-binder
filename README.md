@@ -20,6 +20,7 @@ Obsidian community plugin to compile wiki-style notes into EPUB ebooks.
 Planning docs:
 
 - `docs/feature-matrix.md` (theme feature coverage map)
+- `docs/asset-coverage.md` (image/media support matrix and fallback policy)
 - `docs/roadmap.md` (phased roadmap and TODO plan)
 
 Open the book management page with the command **Open book manager**.
@@ -81,6 +82,31 @@ Use **Preview story book profile selection** to inspect chapter ordering and mis
 - EPUB metadata includes:
   - Book identifier (`dc:identifier`) derived from the book config ID when available.
   - Export timestamp (`dc:date`) and modified timestamp (`dcterms:modified`).
+
+## Sync-safe usage guidance
+
+- Keep `Global ebook output folder` dedicated to generated EPUB files only.
+- Default overwrite behavior is intentional to reduce sync artifact churn (`<book name>.epub` is replaced in place).
+- If you do not need EPUB binaries synced to all devices, exclude the export folder from Obsidian Sync.
+- Keep `Book config notes folder` dedicated to managed profile notes so config sync remains predictable.
+
+## Asset coverage and unresolved media
+
+Primary supported image asset formats:
+
+- PNG (`.png`)
+- JPEG (`.jpg`, `.jpeg`)
+- GIF (`.gif`)
+- SVG (`.svg`)
+- WebP (`.webp`)
+
+When an image reference cannot be resolved or uses an unsupported extension:
+
+- The image is not embedded into the EPUB package.
+- The export tracks it in unresolved image diagnostics.
+- Renderers fall back to readable text markers instead of broken image tags.
+
+See `docs/asset-coverage.md` for the full matrix (including additional best-effort formats) and exact fallback behavior.
 
 ## Configuration storage
 
@@ -171,6 +197,18 @@ Validate with strict mode and ignore known messages:
 npm run validate:epub -- --all --strict --ignore "HTM_023" --ignore "some known warning text"
 ```
 
+Build regression fixture EPUBs:
+
+```bash
+npm run build:fixtures
+```
+
+Validate regression fixture EPUBs:
+
+```bash
+npm run validate:epub -- docs/fixtures/output
+```
+
 ## Manual testing
 
 Copy release artifacts into:
@@ -191,4 +229,6 @@ Then reload Obsidian and enable **Settings -> Community plugins**.
 
 - `docs/developer-guide.md` (architecture, behavior contracts, parser/reference map, docs-sync checklist)
 - `docs/feature-matrix.md` (Fancy A Story feature mapping)
+- `docs/asset-coverage.md` (media support and unresolved fallback behavior)
 - `docs/roadmap.md` (current roadmap and release planning)
+- `docs/fixtures/README.md` (regression fixture notes and validation workflow)

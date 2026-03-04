@@ -6,25 +6,24 @@ This file is the short execution list derived from `docs/roadmap.md`.
 
 ## Now (P0 hardening)
 
-- [ ] `T1` Feature matrix audit pass
+- [x] `T1` Feature matrix audit pass
   - Review every row in `docs/feature-matrix.md`.
   - Mark each as implemented/partial/missing against current code.
   - Add missing-gap notes with target files.
-- [ ] `T2` Asset coverage matrix
+- [x] `T2` Asset coverage matrix
   - Add explicit behavior table for PNG/JPEG/GIF/SVG/WebP.
   - Verify unresolved/unsupported media fallback behavior.
   - Document results in README + developer guide.
-- [ ] `T3` Sync-safe guidance
+- [x] `T3` Sync-safe guidance
   - Add a sync-safe section in README and in-plugin Help.
   - Include output folder strategy and overwrite implications.
   - Add settings-copy hints for safe defaults.
-- [ ] `T4` Regression fixtures
+- [x] `T4` Regression fixtures
   - Add fixture notes for encoded links, tables with images, nested callouts, and mixed fallback/supported-node chapters.
   - Run EPUBCheck against produced fixtures and store expected outcomes.
-- [ ] `T5` Export collision policy option
-  - Keep overwrite as default.
-  - Add optional backup/keep-copy mode.
-  - Add tests/docs for both modes.
+- [x] `T5` Export collision policy option (de-scoped)
+  - Decision: keep overwrite-only behavior.
+  - No backup/keep-copy mode is planned right now.
 
 ## Next (P1 UX)
 

@@ -126,6 +126,15 @@ const HELP_SECTIONS: HelpSection[] = [
 		],
 	},
 	{
+		title: "Sync-safe guidance",
+		bullets: [
+			"Use a dedicated export folder (default: vault-binder/exports) only for generated EPUB files.",
+			"Exports overwrite existing files with the same book name, which keeps artifact growth predictable.",
+			"If you do not need EPUB binaries on every device, exclude the export folder from Obsidian Sync.",
+			"Keep book config notes in a dedicated config folder (default: vault-binder/book-configs) so managed profile notes stay isolated.",
+		],
+	},
+	{
 		title: "Troubleshooting",
 		bullets: [
 			"If a build fails, inspect the developer console for [vault-binder] errors.",

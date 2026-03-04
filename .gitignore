@@ -23,3 +23,6 @@ data.json
 
 # Reference files during implmentation
 references
+
+# Generated regression fixture EPUB files
+docs/fixtures/output/*.epub

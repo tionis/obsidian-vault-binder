@@ -36,6 +36,15 @@ This guide is the canonical developer reference for current plugin behavior. Kee
 - Wiki and story profile definitions are persisted as managed Markdown notes in `bookConfigFolder`.
 - Settings and profile defaults are normalized through `ensureExportProfiles`.
 
+## Sync-safe defaults and guidance
+
+- Recommended defaults:
+  - `bookOutputFolder`: `vault-binder/exports`
+  - `bookConfigFolder`: `vault-binder/book-configs`
+- Output files are intentionally stable and overwrite by book name to keep sync diffs predictable.
+- Help and settings copy instruct users to keep output/config folders dedicated to vault-binder artifacts.
+- If users do not need EPUB binaries synced, they can exclude the output folder in their Sync setup.
+
 ## Output and metadata
 
 - Exports always write to stable file names in the global output folder.
@@ -99,11 +108,31 @@ Source: `src/epub/tagQuerySelection.ts`
 - Internal link href is emitted only if target note is included in chapter set.
 - Image refs are resolved against collected assets with normalization; unresolved refs fall back to text marker and count metric.
 
+## Asset coverage and fallback policy
+
+Source: `src/epub/imageAssets.ts`, `src/epub/xhtml/renderSupportedNodes.ts`, `src/epub/xhtml/renderPlainMarkdownFallback.ts`
+
+- Primary covered image formats: PNG, JPEG, GIF, SVG, WebP.
+- Additional best-effort formats currently accepted by collector: APNG, AVIF, BMP, TIFF.
+- Unresolved image refs (missing file or unsupported extension):
+  - are not added to EPUB manifest/assets,
+  - increment unresolved diagnostics,
+  - render as readable fallback text markers rather than broken image tags.
+- Full matrix and behavior table: `docs/asset-coverage.md`.
+
 ## Rendering mode selection
 
 - Supported Fancy A Story nodes are rendered through `renderSupportedNodesAsXhtml`.
 - Notes without supported nodes use `renderPlainMarkdownFallbackAsXhtml`.
 - Backlinks summary is appended to chapter body when inbound links from included chapters exist.
+
+## Regression fixtures
+
+- Fixture notes live in `docs/fixtures/notes/`.
+- Fixture EPUB generator script: `scripts/build-regression-fixtures.mjs`.
+- Workflow and expected validation output:
+  - `docs/fixtures/README.md`
+  - `docs/fixtures/epubcheck-results.md`
 
 ## Documentation sync checklist (required)
 
@@ -120,7 +149,9 @@ Do not merge/commit behavior changes without these documentation updates.
 
 1. `npm run lint`
 2. `npm run build`
-3. Manual smoke in Obsidian:
+3. `npm run build:fixtures`
+4. `npm run validate:epub -- docs/fixtures/output`
+5. Manual smoke in Obsidian:
   - Open Book manager and Help views
   - Run at least one wiki export and one story export
   - Verify config note persistence

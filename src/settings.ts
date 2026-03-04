@@ -451,7 +451,7 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Global ebook output folder")
 			.setDesc(
-				"All exports are written into this vault-relative folder, regardless of profile type."
+				"All exports are written into this vault-relative folder. For sync-safe usage, keep this as a dedicated export-only folder (for example vault-binder/exports) and optionally exclude it from sync if you do not need ebook files on all devices."
 			)
 			.addText((text) =>
 				text
@@ -484,7 +484,7 @@ export class VaultBinderSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Book config notes folder")
 			.setDesc(
-				"Each wiki and story profile is stored as a managed Markdown note in this folder."
+				"Each wiki and story profile is stored as a managed Markdown note in this folder. Keep this folder dedicated to vault-binder config notes so profile sync stays predictable."
 			)
 			.addText((text) =>
 				text

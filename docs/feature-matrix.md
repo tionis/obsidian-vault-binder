@@ -1,67 +1,61 @@
 # Feature Matrix (Fancy A Story -> Vault Binder EPUB)
 
-This document maps Fancy A Story authoring patterns to Vault Binder canonical features and EPUB output behavior.
+Last updated: 2026-03-03
+
+This document maps Fancy A Story authoring patterns to Vault Binder canonical features and tracks real implementation status.
 
 ## Conventions
 
-- `Canonical node`: internal AST/block type in Vault Binder.
 - `Priority`:
-  - `P0`: implement first (core semantic value).
-  - `P1`: implement after P0 (mostly visual, still useful).
-  - `P2`: advanced/custom sheet support.
-- `Fallback`: what we render when a reader does not support advanced CSS/layout.
+  - `P0`: required for dependable day-to-day export quality.
+  - `P1`: useful fidelity and styling improvements.
+  - `P2`: advanced/custom sheet work.
+- `Status`:
+  - `implemented`: parser + renderer behavior is shipped and generally usable as intended.
+  - `partial`: parser and/or renderer exists, but there are known fidelity/behavior gaps.
+  - `missing`: planned, not yet implemented.
 
 ## Matrix
 
-| Feature | Fancy A Story syntax | Canonical node | EPUB rendering strategy | Fallback / degrade | Priority |
+| Feature | Canonical node | Priority | Status | Current behavior | Gaps / target files |
 |:--|:--|:--|:--|:--|:--|
-| Infobox | `> [!fas-infobox|...]` (`left/right/center/full-width/corners/h1-title/no-th/no-thead`, embeds with alt `cover/icon/background`, nested `> [!footer]`) | `infobox` | `<aside class="vb-infobox">` with title, image slots, key/value table, optional footer | Render as normal section + table if float/layout is unsupported | P0 |
-| Timeline | `> [!timeline|...]` (`numbered/horizontal/no-icon`, nested `skip/no-icon/no-fancy`) | `timeline` | `<section class="vb-timeline">` with ordered events and optional date labels | Vertical ordered list with headings and body blocks | P0 |
-| Family tree | `> [!family-tree]` list format, spouse marker `#wed`; also note cssclass `family-tree` | `familyTree` | Normalize nested lists into relationship graph, render tree/table hybrid | Render hierarchical list with explicit `spouse:` lines | P0 |
-| Caption | `> [!caption] Caption text` + image | `captionedImage` | `<figure><img/><figcaption/></figure>` | Plain image then caption paragraph | P0 |
-| Citation | `> [!cite]`, `> [!quote]`, `> [!cite-fas]`, `> [!quote-fas]`, optional `<cite>...</cite>` | `quotation` | `<blockquote>` + `<cite>` (or attribution line) | Blockquote without ornamentation | P0 |
-| Conversation | `> [!conversation]` or `conversation-outline` or `conversation-minimalist`; `**Speaker**` + paragraph | `conversation` | Dialog list (`<dl>` or repeated speaker blocks) | Prefixed paragraphs (`Speaker: line`) | P0 |
-| Data header | `> [!data-header|...]` (includes `pf2`) and/or nested `> [!header|...]` with table; icon image alt `icon` / `no-border` | `dataHeaderCard` | Header region + metadata table + body section | Standard table at top, body below | P0 |
-| Email | `> [!email]` with nested field callouts, optional `|sep` on nested field | `emailMessage` | Structured email card: subject/from/to/date + message body | Body with bold field labels above text | P0 |
-| Letter | `> [!letter]` | `letter` | Single-column letter block with heading/date/body | Plain blockquote-style section | P0 |
-| Page break | `> [!page-break|thin/large/x-large]` | `pageBreak` | Insert explicit break marker + CSS page-break hints | Horizontal divider with spacing | P0 |
-| Poem | `> [!poem]` plus options `frame` / `floral`, optional `<cite>` | `poem` | Preserve line breaks and citation in dedicated poem block | Preformatted stanza text + attribution | P0 |
-| Aside | HTML `<aside>...</aside>` or `<s class="aside-left/right">...</s>` | `aside` | Side-note aside with optional left/right class | Inline note block with label `Aside` | P0 |
-| Movie script | Note cssclass `movie-script`; callouts `character`, `parenthetical`, `transition`; H1 scene headings | `movieScript` | Screenplay layout: scene headings, action blocks, dialog/parenthetical blocks | Monospace text with prefixed screenplay markers | P0 |
-| Clue | `> [!clue|...]` (`tape-a..d`, `paper-a..d`, `ripped-a..d`, `ripped`, `torn`) | `clueNote` | Note card block with optional texture variant metadata | Standard callout/card with title + content | P1 |
-| Full width image | `> [!full-width-image]` aliases: `full-w-img`, `fwi`, `full-width-panoramic-image-:jack_o_lantern:`, `fwpi-jol`; options `blur/grayscale/no-title` | `heroImage` | Full-width figure/banner block with optional overlay title | Normal figure with caption/title | P1 |
-| Grid | `> [!grid|col-2..6]`, nested `|span-2..6` | `grid` | CSS grid container with block children and spans | Single-column stacked blocks in source order | P1 |
-| Masonry | `> [!masonry|horizontal/col-2..9]` with many image embeds | `imageGallery` | Gallery layout (masonry/horizontal mode) | Responsive 2-column image list or plain image sequence | P1 |
-| Polaroid | `> [!polaroid|left/right/float-left/float-right]` + image | `polaroid` | Framed image card with title | Figure + caption without tilt/float | P1 |
-| Tooltip | `> [!tooltip] Tooltip text` + image | `annotatedImage` | Hotspot/tooltip image where supported | Convert tooltip text to caption or endnote | P1 |
-| Background image | Frontmatter cssclasses: `background-img` or `bg-img` | `noteBackground` | Book theme class + optional background metadata | Ignore background, keep content unchanged | P1 |
-| Banner | cssclass `banner`; variants `banner-title`, `banner-slope`, `banner-slant`, `banner-gradient`, `no-title`, `banner-edit-*`, `banner-x-{0..10}`, `banner-y-{0..10}` | `banner` | Derive banner from first image with optional title overlays | First image as regular figure at top | P1 |
-| Footer image | cssclass `footer-img` and variants `footer-img-{color}`, optional `footer-background/footer-bg`; last paragraph image | `footerImage` | Decorative footer image block (or page-end ornament) | Append final image as normal figure | P1 |
-| Note accent | cssclasses `note-accent-1..6` | `noteAccent` | Map to theme tokens/variables for chapter color accents | Ignore accent class, keep content | P1 |
-| Compact | cssclass `compact` | `densityMode` | Apply reduced spacing typography class | Ignore compact mode | P1 |
-| Bullet threading | cssclass `bullet-threading` | `threadedList` | Optional list connector styling | Plain nested lists | P1 |
-| Autopsy report (custom sheet) | `> [!autopsy]` with strict nested section callouts (`decedent`, `species`, `body`, etc.), options like `hr`, `inline`, `no-dots` | `customSheet.autopsy` | Template-driven sheet renderer with strict slot mapping | Render as titled sections and tables only | P2 |
+| Infobox | `infobox` | P0 | partial | Parses metadata, image slots (`cover/icon/background`), table, and nested footer; renders EPUB `<aside>` with slots/table/footer. | Advanced layout parity (float/corners/fancy variants) is simplified. Target: `src/epub/xhtml/renderSupportedNodes.ts`, `src/features/fancyAStory/supportedNodes.ts`. |
+| Timeline | `timeline` | P0 | partial | Parses timeline entries and core metadata (`horizontal`, `numbered`); renders ordered event list. | Nested timeline entry metadata like `skip/no-icon/no-fancy` is not rendered semantically. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Family tree | `familyTree` | P0 | partial | Parses callout and cssclass forms with spouse markers and nested relationships; renders hierarchical tree list. | Graph-style visual fidelity is simplified to nested list semantics. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Caption | `captionedImage` | P0 | implemented | Parses caption callout + image and renders semantic `<figure>/<figcaption>` with embedded asset resolution when available. | None tracked for P0. |
+| Citation | `quotation` | P0 | implemented | Parses `cite/quote` variants with optional `<cite>` and renders semantic `<blockquote>` with attribution. | None tracked for P0. |
+| Conversation | `conversation` | P0 | partial | Parses bold-speaker pattern and renders speaker/utterance blocks for supported variants. | Richer multi-block conversation parsing is still simplified. Target: `src/features/fancyAStory/supportedNodes.ts`. |
+| Data header | `dataHeader` | P0 | partial | Parses `data-header` (including `pf2`/nested `header`), icon image, title parts, and table; renders structured header/table/body block. | Full theme parity for complex title/icon/table arrangements is not complete. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Email | `email` | P0 | partial | Parses leading nested field callouts (with optional `sep`) and body; renders field list + body. | Styling and field-layout fidelity are simplified for EPUB portability. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Letter | `letter` | P0 | implemented | Parses letter callout and renders dedicated letter block with title/body paragraphs. | None tracked for P0. |
+| Page break | `pageBreak` | P0 | implemented | Parses size metadata and renders explicit divider node with size classes. | None tracked for P0. |
+| Poem | `poem` | P0 | partial | Parses poem variants (`default/frame/floral`) + optional citation; preserves line breaks in poem block. | Decorative theme-specific ornamentation is simplified. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Aside | `aside` | P0 | implemented | Parses `<aside>` and inline aside-left/right tags; renders semantic `<aside>` with side classes. | None tracked for P0. |
+| Movie script | `movieScript` | P0 | partial | Parses `movie-script` cssclass mode with scene/action/character/parenthetical/transition blocks; renders screenplay structure. | Dialogue and spacing fidelity still simplified versus theme behavior. Target: `src/features/fancyAStory/supportedNodes.ts`, `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Clue | `clue` | P1 | partial | Parses clue variants (`tape-*`, `paper-*`, `ripped/torn`) and renders card block with variant classes. | Texture/decorative fidelity remains simplified. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Full width image | `heroImage` | P1 | partial | Parses aliases/options (`blur/grayscale/no-title`) and image/body content; renders hero image figure. | Full panoramic/banner behavior is simplified. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Grid | `grid` | P1 | partial | Parses grid columns, nested callouts, image/text items, and span metadata; renders CSS-grid fallback layout. | Complex responsive parity and advanced nested behaviors remain limited. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Masonry | `masonry` | P1 | partial | Parses masonry orientation/columns and image items (including linked image format); renders gallery layout. | Masonry visual parity depends on EPUB reader CSS support; behavior degrades to simple grid. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Polaroid | `polaroid` | P1 | partial | Parses alignment metadata + image/title/body; renders framed image block with alignment classes. | Theme-specific tilt/fx are not reproduced. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Tooltip | `annotatedImage` | P1 | partial | Parses tooltip text + image/body and renders as figure with tooltip caption text. | True interactive hotspots are not supported in EPUB renderer. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Background image | `noteBackground` | P1 | partial | Parses cssclass trigger and emits background feature node. | Background images are represented as semantic/style marker blocks, not full-page backgrounds. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Banner | `banner` | P1 | partial | Parses banner-related cssclasses and first image detection; renders class/tag summary + image. | Full banner overlays/positioning controls are not yet reproduced. Target: `src/epub/xhtml/renderSupportedNodes.ts`, `src/features/fancyAStory/supportedNodes.ts`. |
+| Footer image | `footerImage` | P1 | partial | Parses footer cssclasses, background mode, and last-image detection; renders footer style block + image. | Full decorative page-end rendering parity is not yet implemented. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Note accent | `noteAccent` | P1 | partial | Parses `note-accent-1..6` cssclass and renders class-based accent marker block. | Applies generic accent styling, not full theme token system. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Compact | `densityMode` | P1 | partial | Parses `compact` cssclass and emits compact mode node. | Compact mode currently applies a simplified marker/stylesheet behavior. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Bullet threading | `threadedList` | P1 | partial | Parses `bullet-threading` cssclass and emits threaded-list mode node. | Connector visuals are not fully theme-equivalent in all readers. Target: `src/epub/xhtml/renderSupportedNodes.ts`. |
+| Autopsy report | `customSheet.autopsy` | P2 | partial | Parses nested autopsy sections, metadata, checklists, and tables; renders sectionized/grid-area custom sheet. | Strict template parity and generalized custom-sheet architecture remain open. Target: `src/features/fancyAStory/supportedNodes.ts`, `src/epub/xhtml/renderSupportedNodes.ts`. |
 
-## Parser rules (high-level)
+## Cross-cutting gaps (important)
 
-1. Parse callout type and metadata from Obsidian callout syntax first.
-2. Parse feature-specific inline conventions next (for example image alt `cover/icon/background`, `#wed`, nested `header` callouts).
-3. Parse note-level cssclasses from frontmatter for cssclass-driven features.
-4. Emit canonical nodes independent of theme styling.
-5. Apply EPUB stylesheet classes as a final rendering step, not during parsing.
-
-## Implementation batches
-
-1. Batch A (P0): infobox, timeline, family tree, caption, citation, conversation, data header, email, letter, page break, poem, aside, movie script.
-2. Batch B (P1): clue, full width image, grid, masonry, polaroid, tooltip, background image, banner, footer image, note accent, compact, bullet threading.
-3. Batch C (P2): autopsy custom sheet and future custom sheet templates.
-
-## Current status
-
-- Batch A parsing and XHTML preview rendering are now implemented in `supportedNodes.ts` and `renderSupportedNodes.ts`.
-- Batch B has started with parsing and XHTML preview for `clue`, `full-width-image` aliases, `polaroid`, `tooltip`, `grid`, `masonry`, and cssclass-driven style features (`background-img`, `banner*`, `footer-img*`, `note-accent-*`, `compact`, `bullet-threading`).
-- Batch C has started with `autopsy` parsing and XHTML fallback rendering, including section metadata and grid-area mapping for known sections.
-- Remaining work is deeper custom-sheet layout fidelity and future template extensibility.
+1. Inline markdown links/emphasis inside many supported-node body fields are currently escaped plain text.
+Target files:
+  - `src/epub/xhtml/renderSupportedNodes.ts`
+2. Some advanced Fancy A Story metadata is parsed but not rendered as distinct semantics.
+Target files:
+  - `src/epub/xhtml/renderSupportedNodes.ts`
+  - `src/features/fancyAStory/supportedNodes.ts`
+3. Theme parity is intentionally portability-first: layout degrades to EPUB-safe structure where readers lack CSS support.
 
 ## Source references
 
