@@ -58,23 +58,23 @@ function renderNode(node: SupportedNode, context: RenderContext): string {
 	}
 
 	if (node.type === "quotation") {
-		return renderQuotationNode(node);
+		return renderQuotationNode(node, context);
 	}
 
 	if (node.type === "conversation") {
-		return renderConversationNode(node);
+		return renderConversationNode(node, context);
 	}
 
 	if (node.type === "timeline") {
-		return renderTimelineNode(node);
+		return renderTimelineNode(node, context);
 	}
 
 	if (node.type === "letter") {
-		return renderLetterNode(node);
+		return renderLetterNode(node, context);
 	}
 
 	if (node.type === "poem") {
-		return renderPoemNode(node);
+		return renderPoemNode(node, context);
 	}
 
 	if (node.type === "pageBreak") {
@@ -82,7 +82,7 @@ function renderNode(node: SupportedNode, context: RenderContext): string {
 	}
 
 	if (node.type === "clue") {
-		return renderClueNode(node);
+		return renderClueNode(node, context);
 	}
 
 	if (node.type === "heroImage") {
@@ -130,15 +130,15 @@ function renderNode(node: SupportedNode, context: RenderContext): string {
 	}
 
 	if (node.type === "autopsy") {
-		return renderAutopsyNode(node);
+		return renderAutopsyNode(node, context);
 	}
 
 	if (node.type === "aside") {
-		return renderAsideNode(node);
+		return renderAsideNode(node, context);
 	}
 
 	if (node.type === "movieScript") {
-		return renderMovieScriptNode(node);
+		return renderMovieScriptNode(node, context);
 	}
 
 	if (node.type === "dataHeader") {
@@ -146,7 +146,7 @@ function renderNode(node: SupportedNode, context: RenderContext): string {
 	}
 
 	if (node.type === "email") {
-		return renderEmailNode(node);
+		return renderEmailNode(node, context);
 	}
 
 	if (node.type === "infobox") {
@@ -173,20 +173,20 @@ ${imageRefHtml}
 </figure>`;
 }
 
-function renderQuotationNode(node: QuotationNode): string {
-	const citation = node.citation ? `<cite>${escapeHtml(node.citation)}</cite>` : "";
+function renderQuotationNode(node: QuotationNode, context: RenderContext): string {
+	const citation = node.citation ? `<cite>${renderInlineMarkdown(node.citation, context)}</cite>` : "";
 	return `<blockquote class="vb-quotation vb-quotation-${escapeHtml(node.variant)}" data-line="${node.line}">
-<p>${escapeHtml(node.text)}</p>
+<p>${renderInlineMarkdown(node.text, context)}</p>
 ${citation}
 </blockquote>`;
 }
 
-function renderConversationNode(node: ConversationNode): string {
+function renderConversationNode(node: ConversationNode, context: RenderContext): string {
 	const turns = node.turns
 		.map(
 			(turn) => `<div class="vb-turn">
-<p class="vb-speaker">${escapeHtml(turn.speaker)}</p>
-<p class="vb-utterance">${escapeHtml(turn.text)}</p>
+<p class="vb-speaker">${renderInlineMarkdown(turn.speaker, context)}</p>
+<p class="vb-utterance">${renderInlineMarkdown(turn.text, context)}</p>
 </div>`
 		)
 		.join("\n");
@@ -196,11 +196,11 @@ ${turns}
 </section>`;
 }
 
-function renderTimelineNode(node: TimelineNode): string {
+function renderTimelineNode(node: TimelineNode, context: RenderContext): string {
 	const items = node.entries
 		.map((entry) => {
-			const title = entry.title ? `<h4>${escapeHtml(entry.title)}</h4>` : "";
-			const body = entry.body ? `<p>${escapeHtml(entry.body)}</p>` : "";
+			const title = entry.title ? `<h4>${renderInlineMarkdown(entry.title, context)}</h4>` : "";
+			const body = entry.body ? `<p>${renderInlineMarkdown(entry.body, context)}</p>` : "";
 			return `<li class="vb-timeline-entry">${title}${body}</li>`;
 		})
 		.join("\n");
@@ -215,11 +215,11 @@ ${items}
 </section>`;
 }
 
-function renderLetterNode(node: LetterNode): string {
-	const title = node.title ? `<h3>${escapeHtml(node.title)}</h3>` : "";
+function renderLetterNode(node: LetterNode, context: RenderContext): string {
+	const title = node.title ? `<h3>${renderInlineMarkdown(node.title, context)}</h3>` : "";
 	const paragraphs = node.body
 		.split(/\r?\n/)
-		.map((line) => `<p>${escapeHtml(line)}</p>`)
+		.map((line) => `<p>${renderInlineMarkdown(line, context)}</p>`)
 		.join("\n");
 
 	return `<section class="vb-letter" data-line="${node.line}">
@@ -228,13 +228,13 @@ ${paragraphs}
 </section>`;
 }
 
-function renderPoemNode(node: PoemNode): string {
-	const title = node.title ? `<h3>${escapeHtml(node.title)}</h3>` : "";
+function renderPoemNode(node: PoemNode, context: RenderContext): string {
+	const title = node.title ? `<h3>${renderInlineMarkdown(node.title, context)}</h3>` : "";
 	const body = node.body
 		.split(/\r?\n/)
-		.map((line) => escapeHtml(line))
+		.map((line) => renderInlineMarkdown(line, context))
 		.join("<br/>");
-	const citation = node.citation ? `<cite>${escapeHtml(node.citation)}</cite>` : "";
+	const citation = node.citation ? `<cite>${renderInlineMarkdown(node.citation, context)}</cite>` : "";
 
 	return `<section class="vb-poem vb-poem-${escapeHtml(node.variant)}" data-line="${node.line}">
 ${title}
@@ -247,9 +247,9 @@ function renderPageBreakNode(node: PageBreakNode): string {
 	return `<hr class="vb-page-break vb-page-break-${escapeHtml(node.size)}" data-line="${node.line}" />`;
 }
 
-function renderClueNode(node: ClueNode): string {
-	const title = node.title ? `<h4>${escapeHtml(node.title)}</h4>` : "";
-	const body = renderParagraphs(node.body);
+function renderClueNode(node: ClueNode, context: RenderContext): string {
+	const title = node.title ? `<h4>${renderInlineMarkdown(node.title, context)}</h4>` : "";
+	const body = renderParagraphs(node.body, context);
 	const texture = node.textureEffect ? ` vb-clue-${escapeHtml(node.textureEffect)}` : "";
 	return `<section class="vb-clue vb-${escapeHtml(node.tapeVariant)} vb-${escapeHtml(node.paperVariant)}${texture}" data-line="${node.line}">
 ${title}
@@ -258,13 +258,13 @@ ${body}
 }
 
 function renderHeroImageNode(node: HeroImageNode, context: RenderContext): string {
-	const title = node.title ? `<h3>${escapeHtml(node.title)}</h3>` : "";
+	const title = node.title ? `<h3>${renderInlineMarkdown(node.title, context)}</h3>` : "";
 	const imageRef = renderImageFromRef(node.imageRef, context, {
 		missingLabel: "Image reference not found",
 		unresolvedPrefix: "Image reference: ",
 		altText: node.title ?? "Hero image",
 	});
-	const body = renderParagraphs(node.body);
+	const body = renderParagraphs(node.body, context);
 	const classes = [
 		"vb-hero-image",
 		node.blur ? "vb-hero-blur" : "",
@@ -282,13 +282,13 @@ ${body}
 }
 
 function renderPolaroidNode(node: PolaroidNode, context: RenderContext): string {
-	const title = node.title ? `<h4>${escapeHtml(node.title)}</h4>` : "";
+	const title = node.title ? `<h4>${renderInlineMarkdown(node.title, context)}</h4>` : "";
 	const imageRef = renderImageFromRef(node.imageRef, context, {
 		missingLabel: "Image reference not found",
 		unresolvedPrefix: "Image reference: ",
 		altText: node.title ?? "Polaroid image",
 	});
-	const body = renderParagraphs(node.body);
+	const body = renderParagraphs(node.body, context);
 	return `<figure class="vb-polaroid vb-polaroid-${escapeHtml(node.alignment)}" data-line="${node.line}">
 ${imageRef}
 ${title}
@@ -303,7 +303,7 @@ function renderAnnotatedImageNode(node: AnnotatedImageNode, context: RenderConte
 		altText: node.tooltip ?? "Annotated image",
 	});
 	const tooltip = node.tooltip ? `<figcaption class="vb-tooltip-text">${escapeHtml(node.tooltip)}</figcaption>` : "";
-	const body = renderParagraphs(node.body);
+	const body = renderParagraphs(node.body, context);
 
 	return `<figure class="vb-tooltip" data-line="${node.line}">
 ${imageRef}
@@ -317,7 +317,7 @@ function renderGridNode(node: GridNode, context: RenderContext): string {
 		.map((item) => {
 			if (item.type === "text") {
 				return `<div class="vb-grid-item vb-grid-span-${item.span}">
-${renderParagraphs(item.text)}
+${renderParagraphs(item.text, context)}
 </div>`;
 			}
 
@@ -332,8 +332,8 @@ ${image}
 </div>`;
 			}
 
-			const title = item.title ? `<h4>${escapeHtml(item.title)}</h4>` : "";
-			const body = renderParagraphs(item.body);
+			const title = item.title ? `<h4>${renderInlineMarkdown(item.title, context)}</h4>` : "";
+			const body = renderParagraphs(item.body, context);
 			return `<div class="vb-grid-item vb-grid-callout vb-grid-span-${item.span}">
 <p class="vb-grid-callout-type">${escapeHtml(item.calloutType)}</p>
 ${title}
@@ -444,7 +444,7 @@ function renderThreadedListNode(node: ThreadedListNode): string {
 </section>`;
 }
 
-function renderAutopsyNode(node: AutopsyNode): string {
+function renderAutopsyNode(node: AutopsyNode, context: RenderContext): string {
 	const sections = node.sections
 		.map((section) => {
 			const title = section.title ?? section.id;
@@ -466,13 +466,15 @@ function renderAutopsyNode(node: AutopsyNode): string {
 			const checklist =
 				section.checklist.length > 0
 					? `<ul class="vb-autopsy-checklist">
-${section.checklist.map((item) => `<li>${escapeHtml(item)}</li>`).join("\n")}
+${section.checklist.map((item) => `<li>${renderInlineMarkdown(item, context)}</li>`).join("\n")}
 </ul>`
 					: "";
 			const tables = section.tables
-				.map((table, index) => renderMarkdownTable(table, `vb-autopsy-table vb-autopsy-table-${index + 1}`))
+				.map((table, index) =>
+					renderMarkdownTable(table, `vb-autopsy-table vb-autopsy-table-${index + 1}`, context)
+				)
 				.join("\n");
-			const body = renderParagraphs(section.body);
+			const body = renderParagraphs(section.body, context);
 			return `<section class="${sectionClasses}" data-line="${section.line}"${areaStyle}>
 <h4>${escapeHtml(title)}</h4>
 ${metadata}
@@ -513,41 +515,44 @@ function resolveAutopsyArea(sectionId: string): string | null {
 	return knownAreas[sectionId] ?? null;
 }
 
-function renderAsideNode(node: AsideNode): string {
-	const content = escapeHtml(node.content).replace(/\r?\n/g, "<br/>");
+function renderAsideNode(node: AsideNode, context: RenderContext): string {
+	const content = node.content
+		.split(/\r?\n/)
+		.map((line) => renderInlineMarkdown(line, context))
+		.join("<br/>");
 	return `<aside class="vb-aside vb-aside-${escapeHtml(node.variant)}" data-line="${node.line}">
 <p>${content}</p>
 </aside>`;
 }
 
-function renderMovieScriptNode(node: MovieScriptNode): string {
-	const blocks = node.blocks.map((block) => renderMovieScriptBlock(block)).join("\n");
+function renderMovieScriptNode(node: MovieScriptNode, context: RenderContext): string {
+	const blocks = node.blocks.map((block) => renderMovieScriptBlock(block, context)).join("\n");
 	return `<section class="vb-movie-script" data-line="${node.line}">
 ${blocks}
 </section>`;
 }
 
-function renderMovieScriptBlock(block: MovieScriptBlock): string {
+function renderMovieScriptBlock(block: MovieScriptBlock, context: RenderContext): string {
 	if (block.type === "scene") {
-		return `<h3 class="vb-script-scene" data-line="${block.line}">${escapeHtml(block.text)}</h3>`;
+		return `<h3 class="vb-script-scene" data-line="${block.line}">${renderInlineMarkdown(block.text, context)}</h3>`;
 	}
 
 	if (block.type === "action") {
-		return `<p class="vb-script-action" data-line="${block.line}">${escapeHtml(block.text)}</p>`;
+		return `<p class="vb-script-action" data-line="${block.line}">${renderInlineMarkdown(block.text, context)}</p>`;
 	}
 
 	if (block.type === "transition") {
 		const suffix = block.text.endsWith(":") ? "" : ":";
-		return `<p class="vb-script-transition" data-line="${block.line}">${escapeHtml(block.text)}${suffix}</p>`;
+		return `<p class="vb-script-transition" data-line="${block.line}">${renderInlineMarkdown(block.text, context)}${suffix}</p>`;
 	}
 
 	const lines = block.lines
 		.map((line) => {
 			const parenthetical = line.parenthetical
-				? `<p class="vb-script-parenthetical">${escapeHtml(line.parenthetical)}</p>`
+				? `<p class="vb-script-parenthetical">${renderInlineMarkdown(line.parenthetical, context)}</p>`
 				: "";
 			const dialogue = line.text
-				? `<p class="vb-script-dialogue">${escapeHtml(line.text)}</p>`
+				? `<p class="vb-script-dialogue">${renderInlineMarkdown(line.text, context)}</p>`
 				: '<p class="vb-script-dialogue">&nbsp;</p>';
 			return `${parenthetical}
 ${dialogue}`;
@@ -555,7 +560,7 @@ ${dialogue}`;
 		.join("\n");
 
 	return `<section class="vb-script-character" data-line="${block.line}">
-<p class="vb-script-character-name">${escapeHtml(block.character)}</p>
+<p class="vb-script-character-name">${renderInlineMarkdown(block.character, context)}</p>
 ${lines}
 </section>`;
 }
@@ -563,7 +568,7 @@ ${lines}
 function renderDataHeaderNode(node: DataHeaderNode, context: RenderContext): string {
 	const variantClass = `vb-data-header-${escapeHtml(node.variant)}`;
 	const titleParts = node.titleParts
-		.map((part) => `<span class="vb-data-header-part">${escapeHtml(part)}</span>`)
+		.map((part) => `<span class="vb-data-header-part">${renderInlineMarkdown(part, context)}</span>`)
 		.join("");
 	const title = titleParts.length > 0 ? `<header class="vb-data-header-title">${titleParts}</header>` : "";
 	const resolvedIconClass = node.iconNoBorder
@@ -579,8 +584,8 @@ function renderDataHeaderNode(node: DataHeaderNode, context: RenderContext): str
 		resolvedClassName: resolvedIconClass,
 		unresolvedClassName: unresolvedIconClass,
 	});
-	const table = node.table ? renderMarkdownTable(node.table, "vb-data-header-table") : "";
-	const body = renderParagraphs(node.body);
+	const table = node.table ? renderMarkdownTable(node.table, "vb-data-header-table", context) : "";
+	const body = renderParagraphs(node.body, context);
 
 	return `<section class="vb-data-header ${variantClass}" data-line="${node.line}">
 ${title}
@@ -590,19 +595,24 @@ ${body}
 </section>`;
 }
 
-function renderEmailNode(node: EmailNode): string {
+function renderEmailNode(node: EmailNode, context: RenderContext): string {
 	const fields = node.fields
 		.map((field) => {
-			const value = field.value ? escapeHtml(field.value).replace(/\r?\n/g, "<br/>") : "&nbsp;";
+			const value = field.value
+				? field.value
+						.split(/\r?\n/)
+						.map((line) => renderInlineMarkdown(line, context))
+						.join("<br/>")
+				: "&nbsp;";
 			return `<div class="vb-email-field ${field.separator ? "vb-email-field-separator" : ""}">
-<dt>${escapeHtml(field.label)}</dt>
+<dt>${renderInlineMarkdown(field.label, context)}</dt>
 <dd>${value}</dd>
 </div>`;
 		})
 		.join("\n");
 
 	const fieldsHtml = fields.length > 0 ? `<dl class="vb-email-fields">${fields}</dl>` : "";
-	const body = renderParagraphs(node.body);
+	const body = renderParagraphs(node.body, context);
 
 	return `<section class="vb-email" data-line="${node.line}">
 ${fieldsHtml}
@@ -612,7 +622,7 @@ ${body}
 
 function renderInfoboxNode(node: InfoboxNode, context: RenderContext): string {
 	const title = node.title
-		? `<h3 class="vb-infobox-title vb-infobox-title-${escapeHtml(node.titleStyle)}">${escapeHtml(node.title)}</h3>`
+		? `<h3 class="vb-infobox-title vb-infobox-title-${escapeHtml(node.titleStyle)}">${renderInlineMarkdown(node.title, context)}</h3>`
 		: "";
 	const cover = renderImageFromRef(node.coverImageRef, context, {
 		missingLabel: "",
@@ -635,9 +645,11 @@ function renderInfoboxNode(node: InfoboxNode, context: RenderContext): string {
 		resolvedClassName: "vb-embedded-image vb-infobox-background",
 		unresolvedClassName: "vb-infobox-background",
 	});
-	const table = node.table ? renderMarkdownTable(node.table, "vb-infobox-table") : "";
-	const body = renderParagraphs(node.body);
-	const footer = node.footer ? `<footer class="vb-infobox-footer">${renderParagraphs(node.footer)}</footer>` : "";
+	const table = node.table ? renderMarkdownTable(node.table, "vb-infobox-table", context) : "";
+	const body = renderParagraphs(node.body, context);
+	const footer = node.footer
+		? `<footer class="vb-infobox-footer">${renderParagraphs(node.footer, context)}</footer>`
+		: "";
 	const classes = [
 		"vb-infobox",
 		`vb-infobox-${escapeHtml(node.alignment)}`,
@@ -723,12 +735,14 @@ function renderImageFromRef(
 	return `<p class="${escapeHtml(unresolvedClassName)}">${escapeHtml(unresolvedText)}</p>`;
 }
 
-function renderMarkdownTable(table: MarkdownTable, className: string): string {
+function renderMarkdownTable(table: MarkdownTable, className: string, context: RenderContext): string {
 	const header = table.headers
-		? `<thead><tr>${table.headers.map((cell) => `<th>${escapeHtml(cell)}</th>`).join("")}</tr></thead>`
+		? `<thead><tr>${table.headers.map((cell) => `<th>${renderInlineMarkdown(cell, context)}</th>`).join("")}</tr></thead>`
 		: "";
 	const rows = table.rows
-		.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`)
+		.map(
+			(row) => `<tr>${row.map((cell) => `<td>${renderInlineMarkdown(cell, context)}</td>`).join("")}</tr>`
+		)
 		.join("\n");
 	return `<table class="${className}">
 ${header}
@@ -738,15 +752,142 @@ ${rows}
 </table>`;
 }
 
-function renderParagraphs(body: string): string {
+function renderParagraphs(body: string, context: RenderContext): string {
 	if (body.trim().length === 0) {
 		return "";
 	}
 
 	return body
 		.split(/\r?\n\r?\n/)
-		.map((paragraph) => `<p>${escapeHtml(paragraph).replace(/\r?\n/g, "<br/>")}</p>`)
+		.map((paragraph) => {
+			const renderedLines = paragraph
+				.split(/\r?\n/)
+				.map((line) => renderInlineMarkdown(line, context))
+				.join("<br/>");
+			return `<p>${renderedLines}</p>`;
+		})
 		.join("\n");
+}
+
+function renderInlineMarkdown(text: string, context: RenderContext): string {
+	const tokenRegex = /\[([^\]]+)\]\(([^)]+)\)|\[\[([^\]]+)\]\]|(https?:\/\/[^\s<]+)/g;
+	let result = "";
+	let lastIndex = 0;
+	let match: RegExpExecArray | null = null;
+
+	while ((match = tokenRegex.exec(text)) !== null) {
+		const start = match.index;
+		const fullMatch = match[0] ?? "";
+		result += renderInlinePlainText(text.slice(lastIndex, start));
+
+		if (match[1] && match[2]) {
+			const label = match[1].trim();
+			const target = normalizeMarkdownLinkTarget(match[2]);
+			const href = resolveLinkTarget(target, context);
+			if (href) {
+				result += `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
+			} else {
+				result += `<span class="vb-unresolved-link">${escapeHtml(label)}</span>`;
+			}
+		} else if (match[3]) {
+			const inner = match[3].trim();
+			const aliasIndex = inner.indexOf("|");
+			const target = (aliasIndex >= 0 ? inner.slice(0, aliasIndex) : inner).trim();
+			const label = (aliasIndex >= 0 ? inner.slice(aliasIndex + 1) : inner).trim() || target;
+			const href = resolveLinkTarget(target, context);
+			if (href) {
+				result += `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
+			} else {
+				result += `<span class="vb-unresolved-link">${escapeHtml(label)}</span>`;
+			}
+		} else if (match[4]) {
+			const url = match[4].trim();
+			result += `<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`;
+		} else {
+			result += renderInlinePlainText(fullMatch);
+		}
+
+		lastIndex = start + fullMatch.length;
+	}
+
+	result += renderInlinePlainText(text.slice(lastIndex));
+	return result;
+}
+
+function resolveLinkTarget(linkTarget: string, context: RenderContext): string | null {
+	const trimmed = normalizeInlineLinkTarget(linkTarget);
+	if (!trimmed) {
+		return null;
+	}
+
+	if (/^(https?:\/\/|mailto:|tel:)/i.test(trimmed)) {
+		return trimmed;
+	}
+
+	return context.resolveNoteLink?.(trimmed) ?? null;
+}
+
+function normalizeInlineLinkTarget(value: string): string {
+	let target = value.trim();
+	if (target.startsWith("<") && target.endsWith(">")) {
+		target = target.slice(1, -1).trim();
+	}
+
+	return target;
+}
+
+function normalizeMarkdownLinkTarget(value: string): string {
+	const trimmed = value.trim();
+	if (!trimmed) {
+		return "";
+	}
+
+	if (trimmed.startsWith("<")) {
+		const closeIndex = trimmed.indexOf(">");
+		if (closeIndex > 0) {
+			return trimmed.slice(1, closeIndex).trim();
+		}
+	}
+
+	const titleSuffixMatch = trimmed.match(/^(.*?)(?:\s+("[^"]*"|'[^']*'))\s*$/);
+	if (titleSuffixMatch?.[1]) {
+		return titleSuffixMatch[1].trim();
+	}
+
+	return trimmed;
+}
+
+function renderInlinePlainText(text: string): string {
+	if (!text) {
+		return "";
+	}
+
+	const tokenRegex = /(`[^`\n]+`|\*\*[^*\n]+?\*\*|__[^_\n]+?__)/g;
+	let result = "";
+	let lastIndex = 0;
+	let match: RegExpExecArray | null = null;
+
+	while ((match = tokenRegex.exec(text)) !== null) {
+		const start = match.index;
+		const token = match[0] ?? "";
+		result += escapeHtml(text.slice(lastIndex, start));
+
+		if (token.startsWith("`") && token.endsWith("`")) {
+			result += `<code>${escapeHtml(token.slice(1, -1))}</code>`;
+		} else if (
+			(token.startsWith("**") && token.endsWith("**")) ||
+			(token.startsWith("__") && token.endsWith("__"))
+		) {
+			result += `<strong>${escapeHtml(token.slice(2, -2))}</strong>`;
+		} else {
+			result += escapeHtml(token);
+		}
+
+		lastIndex = start + token.length;
+	}
+
+	result += escapeHtml(text.slice(lastIndex));
+	return result;
 }
 
 function buildXhtmlDocument(title: string, body: string): string {
@@ -761,6 +902,7 @@ body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin:
 table { border-collapse: collapse; margin: 0 0 1rem 0; table-layout: fixed; width: 100%; }
 th, td { overflow-wrap: anywhere; vertical-align: top; word-break: break-word; }
 th img, td img { height: auto; max-width: min(100%, 12rem); }
+.vb-unresolved-link { color: #7d2f2f; text-decoration: underline dotted; }
 .vb-caption { border: 1px solid #ddd; margin: 0 0 1rem 0; padding: 0.5rem; }
 .vb-caption figcaption { font-style: italic; margin-top: 0.4rem; }
 .vb-embedded-image { display: block; height: auto; margin: 0 0 0.4rem 0; max-width: 100%; }

@@ -151,6 +151,7 @@ The parser/renderer currently supports a growing subset of Fancy A Story callout
 
 Notes without supported renderable blocks are exported using a structured markdown fallback renderer.
 When an image reference cannot be resolved to a supported image file, a textual fallback is rendered instead.
+Inline markdown links and wikilinks in supported Fancy A Story text/table fields are resolved to chapter links when targets are included in the same export.
 For supported linked-image masonry items, internal note links are converted to chapter links when the target note is included in the same export.
 
 ## Development

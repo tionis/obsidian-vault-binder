@@ -107,6 +107,7 @@ Source: `src/epub/tagQuerySelection.ts`
 - Resolver tries decoded variants, plus-to-space normalization, and double-decoding.
 - Internal link href is emitted only if target note is included in chapter set.
 - Image refs are resolved against collected assets with normalization; unresolved refs fall back to text marker and count metric.
+- Supported-node XHTML rendering resolves inline markdown links and wikilinks in text/table fields through the same chapter-link resolver.
 
 ## Asset coverage and fallback policy
 

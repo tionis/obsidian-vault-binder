@@ -42,7 +42,7 @@ Status: in progress
 - [x] Integrate EPUBCheck in development workflow.
 - [x] Move fallback rendering from plain text to structured XHTML.
 - [x] Resolve internal links for fallback markdown and common link variants.
-- [ ] Extend link resolution coverage in remaining supported-node text fields.
+- [x] Extend link resolution coverage in remaining supported-node text fields.
 - [x] Build asset coverage matrix (PNG/JPEG/GIF/SVG/WebP) and finalize unresolved media behavior.
 - [x] Add regression fixtures for tables, in-table images, and mixed callout/fallback chapters.
 
@@ -130,10 +130,10 @@ Exit criteria:
 
 Goal: harden exports for sustained campaign usage.
 
-1. Extend link resolution inside supported-node text fields.
-2. Improve high-impact theme fidelity gaps (timeline/infobox/family tree/movie script).
-3. Establish initial parser/renderer snapshot tests.
-4. Add integration tests for multi-chapter package structure.
+1. Improve high-impact theme fidelity gaps (timeline/infobox/family tree/movie script).
+2. Establish initial parser/renderer snapshot tests.
+3. Add integration tests for multi-chapter package structure.
+4. Add optional cleanup/retention command for users who want vault artifact pruning.
 
 ## Release checkpoints
 

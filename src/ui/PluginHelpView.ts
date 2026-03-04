@@ -100,6 +100,8 @@ const HELP_SECTIONS: HelpSection[] = [
 			"Internal links are normalized by trimming wikilink wrappers, aliases, subpaths, and leading slash.",
 			"Internal link resolver tries decoded URL variants, plus-to-space conversions, and double-decoding for encoded paths.",
 			"Internal links resolve only if target note is part of the current exported chapter set.",
+			"Supported Fancy A Story text and table fields resolve markdown links and wikilinks using the same chapter-link resolver.",
+			"Unresolved links in supported nodes render as readable inline fallback markers instead of broken anchors.",
 			"Image refs are normalized similarly and resolved against embedded image assets.",
 			"When an image cannot be resolved, text fallback is rendered and unresolved image count is reported.",
 		],
