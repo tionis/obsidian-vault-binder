@@ -126,6 +126,7 @@ Source: `src/epub/imageAssets.ts`, `src/epub/xhtml/renderSupportedNodes.ts`, `sr
 - Supported Fancy A Story nodes are rendered through `renderSupportedNodesAsXhtml`.
 - Notes without supported nodes use `renderPlainMarkdownFallbackAsXhtml`.
 - Backlinks summary is appended to chapter body when inbound links from included chapters exist.
+- Timeline rendering now honors root/entry metadata for `skip`, `no-icon`, and `no-fancy`.
 
 ## Regression fixtures
 

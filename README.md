@@ -148,6 +148,7 @@ The parser/renderer currently supports a growing subset of Fancy A Story callout
 - Additional callouts: clue, full-width-image aliases, polaroid, tooltip, grid, masonry.
 - Cssclass features: background image, banner variants, footer image variants, note accent, compact mode, bullet threading.
 - Custom sheet start: autopsy (sectionized fallback renderer with metadata and known area mapping).
+- Timeline metadata handling includes `skip`, `no-icon`, and `no-fancy` variants in EPUB output.
 
 Notes without supported renderable blocks are exported using a structured markdown fallback renderer.
 When an image reference cannot be resolved to a supported image file, a textual fallback is rendered instead.

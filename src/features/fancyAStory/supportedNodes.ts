@@ -39,6 +39,8 @@ export interface TimelineNode {
 	line: number;
 	horizontal: boolean;
 	numbered: boolean;
+	noIcon: boolean;
+	noFancy: boolean;
 	entries: TimelineEntry[];
 }
 
@@ -663,6 +665,8 @@ function parseTimelineNode(block: ParsedCalloutBlock): TimelineNode {
 		line: block.startLine,
 		horizontal: block.metadata.includes("horizontal"),
 		numbered: block.metadata.includes("numbered"),
+		noIcon: block.metadata.includes("no-icon"),
+		noFancy: block.metadata.includes("no-fancy"),
 		entries,
 	};
 }

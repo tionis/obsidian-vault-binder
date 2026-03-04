@@ -198,17 +198,31 @@ ${turns}
 
 function renderTimelineNode(node: TimelineNode, context: RenderContext): string {
 	const items = node.entries
+		.filter((entry) => !entry.metadata.includes("skip"))
 		.map((entry) => {
 			const title = entry.title ? `<h4>${renderInlineMarkdown(entry.title, context)}</h4>` : "";
 			const body = entry.body ? `<p>${renderInlineMarkdown(entry.body, context)}</p>` : "";
-			return `<li class="vb-timeline-entry">${title}${body}</li>`;
+			const entryClasses = [
+				"vb-timeline-entry",
+				entry.metadata.includes("no-icon") ? "vb-timeline-entry-no-icon" : "",
+				entry.metadata.includes("no-fancy") ? "vb-timeline-entry-no-fancy" : "",
+			]
+				.filter(Boolean)
+				.join(" ");
+			return `<li class="${entryClasses}">${title}${body}</li>`;
 		})
 		.join("\n");
 
 	const orientation = node.horizontal ? "horizontal" : "vertical";
 	const numbering = node.numbered ? "numbered" : "plain";
+	const options = [
+		node.noIcon ? "vb-timeline-no-icon" : "",
+		node.noFancy ? "vb-timeline-no-fancy" : "",
+	]
+		.filter(Boolean)
+		.join(" ");
 
-	return `<section class="vb-timeline vb-timeline-${orientation} vb-timeline-${numbering}" data-line="${node.line}">
+	return `<section class="vb-timeline vb-timeline-${orientation} vb-timeline-${numbering} ${options}" data-line="${node.line}">
 <ol>
 ${items}
 </ol>
@@ -919,6 +933,8 @@ th img, td img { height: auto; max-width: min(100%, 12rem); }
 .vb-timeline-entry + .vb-timeline-entry { margin-top: 0.6rem; }
 .vb-timeline-entry h4 { margin: 0 0 0.15rem 0; font-size: 1rem; }
 .vb-timeline-entry p { margin: 0; }
+.vb-timeline-no-icon ol, .vb-timeline-entry-no-icon { list-style: none; padding-left: 0; }
+.vb-timeline-no-fancy, .vb-timeline-entry-no-fancy { border: none; box-shadow: none; }
 .vb-letter { border: 1px solid #ddd; margin: 0 0 1rem 0; padding: 0.8rem; }
 .vb-letter h3 { margin: 0 0 0.5rem 0; }
 .vb-letter p { margin: 0 0 0.5rem 0; }

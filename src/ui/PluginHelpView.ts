@@ -110,6 +110,7 @@ const HELP_SECTIONS: HelpSection[] = [
 		title: "Rendering rules",
 		bullets: [
 			"Fancy A Story supported nodes are parsed and rendered to EPUB-safe XHTML.",
+			"Timeline nodes honor skip/no-icon/no-fancy metadata to better match source intent.",
 			"Notes with no supported nodes use markdown fallback XHTML renderer.",
 			"Fallback renderer supports headings, lists, links, code blocks, blockquotes, horizontal rules, and pipe-table parsing.",
 			"Table rendering constrains column width and table images to reduce layout blowups in e-readers.",
