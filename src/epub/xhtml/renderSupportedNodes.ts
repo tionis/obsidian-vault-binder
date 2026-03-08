@@ -958,13 +958,15 @@ th img, td img { height: auto; max-width: min(100%, 12rem); }
 .vb-timeline-body p { margin: 0; }
 .vb-timeline-no-icon .vb-timeline-marker { display: none; }
 .vb-timeline-no-icon .vb-timeline-list { border: none; padding-left: 0; }
-.vb-letter { border: 1px solid #ddd; margin: 0 0 1rem 0; padding: 0.8rem; }
+.vb-letter { border: 1px solid #ddd; margin: 0 0 1rem 0; padding: 0.8rem; background: #faf9f5; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
 .vb-letter h3 { margin: 0 0 0.5rem 0; }
 .vb-letter p { margin: 0 0 0.5rem 0; }
-.vb-poem { border: 1px dashed #bbb; margin: 0 0 1rem 0; padding: 0.8rem; text-align: center; }
-.vb-poem h3 { margin: 0 0 0.5rem 0; font-size: 1rem; }
-.vb-poem-body { margin: 0; white-space: normal; }
-.vb-poem cite { display: block; margin-top: 0.5rem; color: #555; }
+.vb-poem { border: 1px solid #bbb; margin: 0 0 1.2rem 0; padding: 1rem; text-align: center; background: #fffdfa; }
+.vb-poem-frame { border: 4px double #7f8c8d; }
+.vb-poem-floral { border: 1px solid #d5c8b5; background-image: linear-gradient(#fbf9f6, #f2eadc); border-radius: 8px; }
+.vb-poem h3 { margin: 0 0 0.5rem 0; font-size: 1.1rem; font-style: italic; }
+.vb-poem-body { margin: 0; white-space: normal; line-height: 1.6; }
+.vb-poem cite { display: block; margin-top: 0.8rem; color: #555; font-size: 0.9rem; }
 .vb-page-break { border: 0; border-top: 2px dotted #aaa; margin: 1.2rem 0; }
 .vb-page-break-thin { margin: 0.8rem 0; }
 .vb-page-break-large { margin: 1.8rem 0; }
@@ -1058,20 +1060,25 @@ th img, td img { height: auto; max-width: min(100%, 12rem); }
 .vb-script-character-name { margin: 0; padding-left: 38%; text-transform: uppercase; }
 .vb-script-parenthetical { margin: 0 0 0.15rem 0; text-align: center; }
 .vb-script-dialogue { margin: 0; }
-.vb-data-header { border: 1px solid #c8d5e0; margin: 0 0 1rem 0; padding: 0.8rem; }
-.vb-data-header-title { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem 0.8rem; margin-bottom: 0.4rem; font-weight: 700; }
+.vb-data-header { border: 1px solid #c8d5e0; margin: 0 0 1.2rem 0; padding: 0.8rem; background: #fdfdfd; }
+.vb-data-header-pf2 { border: 2px solid #5a1111; border-radius: 4px; border-top-width: 4px; }
+.vb-data-header-title { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem 0.8rem; margin-bottom: 0.6rem; font-weight: 800; font-size: 1.1rem; text-transform: uppercase; }
+.vb-data-header-pf2 .vb-data-header-title { color: #5a1111; border-bottom: 1px solid #8e2b2b; padding-bottom: 0.3rem; }
 .vb-data-header-part:nth-child(odd) { text-align: left; }
 .vb-data-header-part:nth-child(even) { text-align: right; }
-.vb-data-header-icon { margin: 0 0 0.45rem 0; }
-.vb-data-header .vb-no-border { border: none; }
-.vb-data-header-table { margin: 0 0 0.6rem 0; width: 100%; border-collapse: collapse; }
-.vb-data-header-table th, .vb-data-header-table td { border: 1px solid #c8d5e0; padding: 0.2rem 0.45rem; }
-.vb-email { border: 1px solid #aaa; margin: 0 0 1rem 0; padding: 0.8rem; font-family: "Courier New", Courier, monospace; }
-.vb-email-fields { margin: 0 0 0.8rem 0; }
-.vb-email-field { display: grid; gap: 0.5rem; grid-template-columns: 7rem 1fr; margin: 0; padding: 0.15rem 0; }
-.vb-email-field dt { font-weight: 700; text-align: right; }
-.vb-email-field dd { margin: 0; border: 1px solid #bbb; min-height: 1.2rem; padding: 0.1rem 0.3rem; }
-.vb-email-field-separator { border-bottom: 1px solid #bbb; margin-bottom: 0.35rem; padding-bottom: 0.45rem; }
+.vb-data-header-icon { margin: 0 auto 0.6rem auto; display: block; max-width: 8rem; }
+.vb-data-header .vb-no-border { border: none; box-shadow: none; }
+.vb-data-header-table { margin: 0 0 0.8rem 0; width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.vb-data-header-table th { background: #edf2f7; text-align: left; }
+.vb-data-header-pf2 .vb-data-header-table th { background: #5a1111; color: #fff; border-color: #5a1111; }
+.vb-data-header-table th, .vb-data-header-table td { border: 1px solid #c8d5e0; padding: 0.3rem 0.5rem; }
+.vb-email { border: 1px solid #d0d6dd; border-radius: 6px; margin: 0 0 1.2rem 0; padding: 0; font-family: "Courier New", Courier, monospace; background: #fff; overflow: hidden; }
+.vb-email-fields { margin: 0; background: #f0f4f8; padding: 0.6rem 0.8rem; border-bottom: 1px solid #d0d6dd; }
+.vb-email-field { display: grid; gap: 0.5rem; grid-template-columns: 6rem 1fr; margin: 0; padding: 0.2rem 0; font-size: 0.9rem; }
+.vb-email-field dt { font-weight: 700; text-align: right; color: #4f5963; }
+.vb-email-field dd { margin: 0; color: #1a202c; }
+.vb-email-field-separator { border-bottom: 1px solid #cbd5e0; margin-bottom: 0.4rem; padding-bottom: 0.4rem; }
+.vb-email > p { padding: 0.8rem; margin: 0; }
 .vb-infobox { background: #fdfdfd; border: 1px solid #b5bcc2; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin: 0 0 1.2rem 0; max-width: 22rem; padding: 0.8rem; }
 .vb-infobox-left { float: left; margin-right: 1.2rem; }
 .vb-infobox-center { margin-left: auto; margin-right: auto; }
