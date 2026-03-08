@@ -48,7 +48,7 @@ This document maps Fancy A Story authoring patterns to Vault Binder canonical fe
 
 ## Cross-cutting gaps (important)
 
-1. Supported-node inline markdown link resolution is implemented for text/table fields, but inline images and richer markdown (for example emphasis variants beyond bold/code) are still simplified.
+1. Supported-node inline markdown link resolution is implemented for text/table fields, and basic formatting (bold, italics, code) is supported. Inline images and richer markdown variants are still simplified.
 Target files:
   - `src/epub/xhtml/renderSupportedNodes.ts`
 2. Some advanced Fancy A Story metadata is parsed but not rendered as distinct semantics.

@@ -34,7 +34,7 @@ This file is the short execution list derived from `docs/roadmap.md`.
   - Implemented recursive `StoryBookGroup` and hierarchical EPUB navigation.
 - [x] `T16` Richer chapter-level metadata
   - Added scene headers and part titles to story entries.
-- [ ] `T17` Theme fidelity (Phase 2)
-  - [x] Improved timeline rendering (horizontal/numbered support).
-  - [ ] Improve infobox and family tree rendering.
-  - [ ] Enhance inline Markdown support within supported-node fields.
+- [x] `T17` Theme fidelity (Phase 2)
+  - Improved timeline rendering (horizontal/numbered support).
+  - Improved infobox and family tree rendering (connectors/layout).
+  - Enhanced inline Markdown support (italics).

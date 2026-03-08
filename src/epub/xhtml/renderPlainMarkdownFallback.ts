@@ -351,7 +351,7 @@ function renderInlinePlainText(text: string): string {
 		return "";
 	}
 
-	const tokenRegex = /(`[^`\n]+`|\*\*[^*\n]+?\*\*|__[^_\n]+?__)/g;
+	const tokenRegex = /(`[^`\n]+`|\*\*\*[^*\n]+?\*\*\*|___[^_\n]+?___|\*\*[^*\n]+?\*\*|__[^_\n]+?__|\*[^*\n]+?\*|_[^_\n]+?_)/g;
 	let result = "";
 	let lastIndex = 0;
 	let match: RegExpExecArray | null = null;
@@ -364,10 +364,20 @@ function renderInlinePlainText(text: string): string {
 		if (token.startsWith("`") && token.endsWith("`")) {
 			result += `<code>${escapeHtml(token.slice(1, -1))}</code>`;
 		} else if (
+			(token.startsWith("***") && token.endsWith("***")) ||
+			(token.startsWith("___") && token.endsWith("___"))
+		) {
+			result += `<strong><em>${escapeHtml(token.slice(3, -3))}</em></strong>`;
+		} else if (
 			(token.startsWith("**") && token.endsWith("**")) ||
 			(token.startsWith("__") && token.endsWith("__"))
 		) {
 			result += `<strong>${escapeHtml(token.slice(2, -2))}</strong>`;
+		} else if (
+			(token.startsWith("*") && token.endsWith("*")) ||
+			(token.startsWith("_") && token.endsWith("_"))
+		) {
+			result += `<em>${escapeHtml(token.slice(1, -1))}</em>`;
 		} else {
 			result += escapeHtml(token);
 		}

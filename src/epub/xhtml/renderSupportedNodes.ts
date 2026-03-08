@@ -880,7 +880,7 @@ function renderInlinePlainText(text: string): string {
 		return "";
 	}
 
-	const tokenRegex = /(`[^`\n]+`|\*\*[^*\n]+?\*\*|__[^_\n]+?__)/g;
+	const tokenRegex = /(`[^`\n]+`|\*\*\*[^*\n]+?\*\*\*|___[^_\n]+?___|\*\*[^*\n]+?\*\*|__[^_\n]+?__|\*[^*\n]+?\*|_[^_\n]+?_)/g;
 	let result = "";
 	let lastIndex = 0;
 	let match: RegExpExecArray | null = null;
@@ -893,10 +893,20 @@ function renderInlinePlainText(text: string): string {
 		if (token.startsWith("`") && token.endsWith("`")) {
 			result += `<code>${escapeHtml(token.slice(1, -1))}</code>`;
 		} else if (
+			(token.startsWith("***") && token.endsWith("***")) ||
+			(token.startsWith("___") && token.endsWith("___"))
+		) {
+			result += `<strong><em>${escapeHtml(token.slice(3, -3))}</em></strong>`;
+		} else if (
 			(token.startsWith("**") && token.endsWith("**")) ||
 			(token.startsWith("__") && token.endsWith("__"))
 		) {
 			result += `<strong>${escapeHtml(token.slice(2, -2))}</strong>`;
+		} else if (
+			(token.startsWith("*") && token.endsWith("*")) ||
+			(token.startsWith("_") && token.endsWith("_"))
+		) {
+			result += `<em>${escapeHtml(token.slice(1, -1))}</em>`;
 		} else {
 			result += escapeHtml(token);
 		}
@@ -916,7 +926,7 @@ function buildXhtmlDocument(title: string, body: string): string {
 <meta charset="utf-8" />
 <title>${escapeHtml(title)}</title>
 <style>
-body { font-family: Georgia, "Times New Roman", serif; line-height: 1.4; margin: 1.2rem; }
+body { font-family: Georgia, "Times New Roman", serif; line-height: 1.45; margin: 1.2rem; }
 table { border-collapse: collapse; margin: 0 0 1rem 0; table-layout: fixed; width: 100%; }
 th, td { overflow-wrap: anywhere; vertical-align: top; word-break: break-word; }
 th img, td img { height: auto; max-width: min(100%, 12rem); }
@@ -1062,25 +1072,33 @@ th img, td img { height: auto; max-width: min(100%, 12rem); }
 .vb-email-field dt { font-weight: 700; text-align: right; }
 .vb-email-field dd { margin: 0; border: 1px solid #bbb; min-height: 1.2rem; padding: 0.1rem 0.3rem; }
 .vb-email-field-separator { border-bottom: 1px solid #bbb; margin-bottom: 0.35rem; padding-bottom: 0.45rem; }
-.vb-infobox { border: 1px solid #b5bcc2; margin: 0 0 1rem 0; max-width: 22rem; padding: 0.65rem; }
-.vb-infobox-left { margin-right: auto; }
+.vb-infobox { background: #fdfdfd; border: 1px solid #b5bcc2; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin: 0 0 1.2rem 0; max-width: 22rem; padding: 0.8rem; }
+.vb-infobox-left { float: left; margin-right: 1.2rem; }
 .vb-infobox-center { margin-left: auto; margin-right: auto; }
-.vb-infobox-right { margin-left: auto; }
-.vb-infobox-full-width { max-width: 100%; }
-.vb-infobox-title { margin: 0 0 0.45rem 0; text-align: center; }
-.vb-infobox-title-h1 { border-bottom: 1px solid #aab3ba; padding-bottom: 0.2rem; }
-.vb-infobox-cover, .vb-infobox-background { margin-bottom: 0.55rem; }
-.vb-infobox-icon { margin-bottom: 0.45rem; max-width: 6rem; }
-.vb-infobox-table { border-collapse: collapse; margin: 0 0 0.5rem 0; width: 100%; }
-.vb-infobox-table th, .vb-infobox-table td { border: 1px solid #cfd5db; padding: 0.2rem 0.35rem; }
+.vb-infobox-right { float: right; margin-left: 1.2rem; }
+.vb-infobox-full-width { max-width: 100%; float: none; }
+.vb-infobox-title { background: #f0f4f8; border-radius: 4px; color: #2c3e50; font-size: 1.15rem; margin: -0.8rem -0.8rem 0.8rem -0.8rem; padding: 0.6rem; text-align: center; }
+.vb-infobox-title-h1 { border-bottom: 2px solid #2c3e50; font-weight: 800; text-transform: uppercase; }
+.vb-infobox-title-h2 { border-bottom: 1px solid #7f8c8d; font-weight: 700; }
+.vb-infobox-cover, .vb-infobox-background { border-radius: 4px; display: block; margin: 0 auto 0.8rem auto; max-width: 100%; }
+.vb-infobox-icon { border-radius: 50%; margin: 0 auto 0.6rem auto; max-width: 5rem; }
+.vb-infobox-table { border-collapse: collapse; font-size: 0.9rem; margin: 0 0 0.8rem 0; width: 100%; }
+.vb-infobox-table th { background: #f8f9fa; color: #7f8c8d; font-size: 0.75rem; text-align: left; text-transform: uppercase; width: 35%; }
+.vb-infobox-table th, .vb-infobox-table td { border-bottom: 1px solid #edf2f7; padding: 0.4rem 0.3rem; }
 .vb-infobox-no-header .vb-infobox-table thead { display: none; }
-.vb-infobox-footer { border-top: 1px dashed #9ca4ac; margin-top: 0.55rem; padding-top: 0.45rem; }
-.vb-family-tree { border: 1px solid #cfd5db; margin: 0 0 1rem 0; overflow-x: auto; padding: 0.8rem; }
-.vb-family-list { list-style: none; margin: 0; padding-left: 1rem; }
-.vb-family-person { margin: 0.3rem 0; }
-.vb-family-name { font-weight: 700; }
-.vb-family-spouse { color: #4f5961; margin-left: 0.45rem; }
-.vb-family-children { border-left: 1px solid #cfd5db; margin-left: 0.55rem; padding-left: 0.85rem; }
+.vb-infobox-footer { border-top: 1px dashed #cbd5e0; color: #718096; font-size: 0.82rem; font-style: italic; margin-top: 0.6rem; padding-top: 0.5rem; text-align: center; }
+.vb-infobox-corners { border-radius: 12px; }
+.vb-family-tree { background: #f9f9f9; border: 1px solid #cfd5db; margin: 0 0 1.2rem 0; overflow-x: auto; padding: 1rem; }
+.vb-family-list { list-style: none; margin: 0; padding: 0; }
+.vb-family-person { margin: 0.5rem 0; position: relative; padding-left: 1.2rem; }
+.vb-family-person::before { border-left: 1px solid #ccc; bottom: 0; content: ""; left: 0; position: absolute; top: -0.5rem; width: 1px; }
+.vb-family-person::after { border-top: 1px solid #ccc; content: ""; left: 0; position: absolute; top: 0.7rem; width: 1rem; }
+.vb-family-list > .vb-family-person:last-child::before { height: 1.2rem; }
+.vb-family-person:first-child::before { top: 0.7rem; }
+.vb-family-name { background: #fff; border: 1px solid #eee; border-radius: 3px; display: inline-block; font-weight: 700; padding: 0.1rem 0.4rem; }
+.vb-family-spouse { color: #7f8c8d; font-size: 0.85rem; margin-left: 0.6rem; }
+.vb-family-spouse::before { content: "⚭ "; }
+.vb-family-children { margin-left: 1.5rem; margin-top: 0.3rem; }
 </style>
 </head>
 <body>
