@@ -1,9 +1,17 @@
 import { strToU8, type AsyncZippable, type Zippable, zip, zipSync } from "fflate";
 
 export interface EpubBookChapter {
+	id?: string;
 	title: string;
 	xhtml: string;
 }
+
+export interface EpubBookGroup {
+	title: string;
+	items: EpubBookItem[];
+}
+
+export type EpubBookItem = EpubBookChapter | EpubBookGroup;
 
 export interface EpubBookAsset {
 	id: string;
@@ -14,7 +22,7 @@ export interface EpubBookAsset {
 
 export interface EpubBookInput {
 	title: string;
-	chapters: EpubBookChapter[];
+	chapters: EpubBookItem[];
 	assets?: EpubBookAsset[];
 	creator?: string;
 	language?: string;
@@ -51,6 +59,19 @@ export async function buildEpubBookAsync(input: EpubBookInput): Promise<Uint8Arr
 	});
 }
 
+interface ChapterEntry {
+	title: string;
+	itemId: string;
+	fileName: string;
+	xhtml: string;
+}
+
+interface NavItem {
+	title: string;
+	href?: string;
+	subitems?: NavItem[];
+}
+
 function buildArchive(input: EpubBookInput): { archive: Zippable; modifiedDate: Date } {
 	const language = input.language ?? "en";
 	const exportedDate = input.exportedAt ?? new Date();
@@ -60,14 +81,39 @@ function buildArchive(input: EpubBookInput): { archive: Zippable; modifiedDate: 
 	const exportedAt = toEpubModified(exportedDate);
 	const assets = input.assets ?? [];
 
-	const chapterEntries = input.chapters.map((chapter, index) => ({
-		title: chapter.title,
-		itemId: `chapter-${index + 1}`,
-		fileName: `chapter-${index + 1}.xhtml`,
-		xhtml: chapter.xhtml,
-	}));
+	const chapterEntries: ChapterEntry[] = [];
+	const navItems: NavItem[] = [];
 
-	const navXhtml = buildNavXhtml(input.title, chapterEntries);
+	function collectEntries(items: EpubBookItem[], targetNavList: NavItem[]) {
+		for (const item of items) {
+			if ("items" in item) {
+				const groupNav: NavItem = {
+					title: item.title,
+					subitems: [],
+				};
+				targetNavList.push(groupNav);
+				collectEntries(item.items, groupNav.subitems!);
+				continue;
+			}
+
+			const index = chapterEntries.length + 1;
+			const entry: ChapterEntry = {
+				title: item.title,
+				itemId: item.id || `chapter-${index}`,
+				fileName: `chapter-${index}.xhtml`,
+				xhtml: item.xhtml,
+			};
+			chapterEntries.push(entry);
+			targetNavList.push({
+				title: entry.title,
+				href: `text/${entry.fileName}`,
+			});
+		}
+	}
+
+	collectEntries(input.chapters, navItems);
+
+	const navXhtml = buildNavXhtml(input.title, navItems);
 	const contentOpf = buildContentOpf({
 		title: input.title,
 		creator: input.creator ?? null,
@@ -176,16 +222,8 @@ function buildContentOpf(args: {
 </package>`;
 }
 
-function buildNavXhtml(
-	title: string,
-	chapters: Array<{ title: string; fileName: string }>
-): string {
-	const items = chapters
-		.map(
-			(chapter) =>
-				`<li><a href="text/${escapeXml(chapter.fileName)}">${escapeXml(chapter.title)}</a></li>`
-		)
-		.join("\n\t\t\t");
+function buildNavXhtml(title: string, items: NavItem[]): string {
+	const renderedItems = renderNavItems(items);
 
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
@@ -198,11 +236,32 @@ function buildNavXhtml(
 	<nav epub:type="toc" id="toc">
 		<h1>${escapeXml(title)}</h1>
 		<ol>
-			${items}
+			${renderedItems}
 		</ol>
 	</nav>
 </body>
 </html>`;
+}
+
+function renderNavItems(items: NavItem[]): string {
+	return items
+		.map((item) => {
+			const label = escapeXml(item.title);
+			if (item.href) {
+				const link = `<a href="${escapeXml(item.href)}">${label}</a>`;
+				if (item.subitems && item.subitems.length > 0) {
+					return `<li>${link}\n<ol>\n${renderNavItems(item.subitems)}\n</ol>\n</li>`;
+				}
+				return `<li>${link}</li>`;
+			}
+
+			// Group header without direct link (allowed in EPUB3 Nav)
+			if (item.subitems && item.subitems.length > 0) {
+				return `<li><span>${label}</span>\n<ol>\n${renderNavItems(item.subitems)}\n</ol>\n</li>`;
+			}
+			return `<li><span>${label}</span></li>`;
+		})
+		.join("\n");
 }
 
 function toEpubModified(date: Date): string {

@@ -22,16 +22,28 @@ export interface EpubExportProfile {
 }
 
 export interface StoryBookEntry {
+	kind: "note";
 	id: string;
 	title: string;
+	sceneHeader?: string;
+	partTitle?: string;
 	notePaths: string;
 }
+
+export interface StoryBookGroup {
+	kind: "group";
+	id: string;
+	title: string;
+	entries: StoryBookItem[];
+}
+
+export type StoryBookItem = StoryBookEntry | StoryBookGroup;
 
 export interface StoryBookProfile {
 	id: string;
 	name: string;
 	audience: string;
-	entries: StoryBookEntry[];
+	entries: StoryBookItem[];
 }
 
 export interface VaultBinderSettings {
@@ -182,8 +194,11 @@ function createDefaultStoryBookProfile(): StoryBookProfile {
 		audience: DEFAULT_AUDIENCE,
 		entries: [
 			{
+				kind: "note",
 				id: "default-story-entry",
 				title: "",
+				sceneHeader: "",
+				partTitle: "",
 				notePaths: "",
 			},
 		],
@@ -208,9 +223,28 @@ function createStoryEntryId(): string {
 
 export function createNewStoryBookEntry(): StoryBookEntry {
 	return {
+		kind: "note",
 		id: createStoryEntryId(),
 		title: "",
+		sceneHeader: "",
+		partTitle: "",
 		notePaths: "",
+	};
+}
+
+function createStoryGroupId(): string {
+	if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+		return crypto.randomUUID();
+	}
+	return `story-group-${Date.now()}`;
+}
+
+export function createNewStoryBookGroup(): StoryBookGroup {
+	return {
+		kind: "group",
+		id: createStoryGroupId(),
+		title: "New Part",
+		entries: [],
 	};
 }
 
@@ -222,18 +256,31 @@ function normalizeStoryBookProfile(profile: StoryBookProfile): void {
 		profile.entries = [];
 	}
 
-	for (const entry of profile.entries) {
-		entry.id = entry.id?.trim() || createStoryEntryId();
-		entry.title = entry.title?.trim() || "";
-		entry.notePaths = entry.notePaths?.trim() || "";
-	}
+	normalizeStoryBookItems(profile.entries);
 
 	if (profile.entries.length === 0) {
-		profile.entries.push({
-			id: createStoryEntryId(),
-			title: "",
-			notePaths: "",
-		});
+		profile.entries.push(createNewStoryBookEntry());
+	}
+}
+
+function normalizeStoryBookItems(items: StoryBookItem[]): void {
+	for (const item of items) {
+		if (item.kind === "group") {
+			item.id = item.id?.trim() || createStoryGroupId();
+			item.title = item.title?.trim() || "New Part";
+			if (!Array.isArray(item.entries)) {
+				item.entries = [];
+			}
+			normalizeStoryBookItems(item.entries);
+		} else {
+			// Ensure kind is set for legacy entries missing it
+			(item as any).kind = "note";
+			item.id = item.id?.trim() || createStoryEntryId();
+			item.title = item.title?.trim() || "";
+			item.sceneHeader = (item as any).sceneHeader?.trim() || "";
+			item.partTitle = (item as any).partTitle?.trim() || "";
+			item.notePaths = item.notePaths?.trim() || "";
+		}
 	}
 }
 

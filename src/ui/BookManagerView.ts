@@ -14,6 +14,7 @@ import {
 	serializeAudienceCalloutGroupMappingEntries,
 } from "../audience";
 import { loadBookConfigsFromNotes, persistBookConfigsToNotes } from "../bookConfigNotes";
+import { cleanupExports } from "../commands/cleanupExports";
 import { exportActiveNoteAsEpub } from "../commands/exportActiveNoteAsEpub";
 import {
 	exportBookProfileByIdAsEpub,
@@ -28,11 +29,13 @@ import type { ExportProgressUpdate, ExportRunOptions } from "../commands/exportP
 import {
 	createNewExportProfile,
 	createNewStoryBookEntry,
+	createNewStoryBookGroup,
 	createNewStoryBookProfile,
 	ensureExportProfiles,
 	type EpubChapterSortMode,
 	type EpubExportProfile,
 	type StoryBookEntry,
+	type StoryBookItem,
 	type StoryBookProfile,
 } from "../settings";
 import { parseStoryNotePaths, resolveStoryBookSelection } from "../epub/storyBookProfile";
@@ -139,6 +142,9 @@ export class BookManagerView extends ItemView {
 		const actions = container.createDiv({ cls: "vault-binder-book-actions" });
 		new ButtonComponent(actions).setButtonText("Open help").onClick(() => {
 			void openPluginHelpView(this.plugin);
+		});
+		new ButtonComponent(actions).setButtonText("Cleanup exports").onClick(() => {
+			void cleanupExports(this.plugin);
 		});
 		new ButtonComponent(actions).setButtonText("Build active note").onClick(() => {
 			this.runAction(
@@ -663,17 +669,22 @@ export class BookManagerView extends ItemView {
 			});
 		}
 
-		card.createEl("h4", { text: "Entries" });
+		card.createEl("h4", { text: "Chapters and Parts" });
 		for (let index = 0; index < profile.entries.length; index += 1) {
-			const entry = profile.entries[index];
-			if (!entry) {
+			const item = profile.entries[index];
+			if (!item) {
 				continue;
 			}
-			this.renderStoryEntryCard(card, profile, entry, index);
+			this.renderStoryItem(card, profile, profile.entries, item, index);
 		}
 
-		new ButtonComponent(card).setButtonText("Add entry").onClick(async () => {
+		const addActions = card.createDiv({ cls: "vault-binder-book-actions" });
+		new ButtonComponent(addActions).setButtonText("Add note").onClick(async () => {
 			profile.entries.push(createNewStoryBookEntry());
+			await this.saveAndRender();
+		});
+		new ButtonComponent(addActions).setButtonText("Add part").onClick(async () => {
+			profile.entries.push(createNewStoryBookGroup());
 			await this.saveAndRender();
 		});
 	}
@@ -739,13 +750,16 @@ export class BookManagerView extends ItemView {
 		await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 0));
 	}
 
-	private renderStoryEntryCard(
+	private renderStoryItem(
 		container: HTMLElement,
 		profile: StoryBookProfile,
-		entry: StoryBookEntry,
+		items: StoryBookItem[],
+		item: StoryBookItem,
 		index: number
 	): void {
-		const card = container.createDiv({ cls: "vault-binder-entry-card" });
+		const card = container.createDiv({
+			cls: `vault-binder-entry-card vault-binder-entry-${item.kind}`,
+		});
 		card.draggable = true;
 		card.addEventListener("dragstart", (event) => {
 			this.draggedEntryIndex = index;
@@ -755,6 +769,7 @@ export class BookManagerView extends ItemView {
 				event.dataTransfer.setData("text/plain", index.toString());
 			}
 			card.addClass("vault-binder-entry-card-dragging");
+			event.stopPropagation();
 		});
 
 		card.addEventListener("dragover", (event) => {
@@ -766,14 +781,17 @@ export class BookManagerView extends ItemView {
 				event.dataTransfer.dropEffect = "move";
 			}
 			card.addClass("vault-binder-entry-card-drag-over");
+			event.stopPropagation();
 		});
 
-		card.addEventListener("dragleave", () => {
+		card.addEventListener("dragleave", (event) => {
 			card.removeClass("vault-binder-entry-card-drag-over");
+			event.stopPropagation();
 		});
 
 		card.addEventListener("drop", (event) => {
 			event.preventDefault();
+			event.stopPropagation();
 			card.removeClass("vault-binder-entry-card-drag-over");
 			if (
 				this.draggedProfileId !== profile.id ||
@@ -783,85 +801,122 @@ export class BookManagerView extends ItemView {
 				return;
 			}
 
-			const entries = [...profile.entries];
-			const [draggedEntry] = entries.splice(this.draggedEntryIndex, 1);
-			if (draggedEntry) {
-				entries.splice(index, 0, draggedEntry);
-				profile.entries = entries;
+			const [draggedItem] = items.splice(this.draggedEntryIndex, 1);
+			if (draggedItem) {
+				items.splice(index, 0, draggedItem);
 				void this.saveAndRender();
 			}
 		});
 
-		card.addEventListener("dragend", () => {
+		card.addEventListener("dragend", (event) => {
 			this.draggedEntryIndex = null;
 			this.draggedProfileId = null;
 			card.removeClass("vault-binder-entry-card-dragging");
+			event.stopPropagation();
 		});
 
 		const header = card.createDiv({ cls: "vault-binder-entry-header" });
 		header.createEl("span", { cls: "vault-binder-drag-handle", text: "⋮⋮" });
-		header.createEl("h5", { text: `Entry ${index + 1}` });
+		header.createEl("h5", {
+			text: item.kind === "group" ? `Part: ${item.title}` : `Note: ${item.title || "Untitled"}`,
+		});
 
 		const actions = card.createDiv({ cls: "vault-binder-book-actions" });
 		new ButtonComponent(actions)
 			.setButtonText("Up")
 			.setDisabled(index === 0)
 			.onClick(async () => {
-				const previous = profile.entries[index - 1];
-				const current = profile.entries[index];
+				const previous = items[index - 1];
+				const current = items[index];
 				if (!previous || !current) {
 					return;
 				}
-				profile.entries[index - 1] = current;
-				profile.entries[index] = previous;
+				items[index - 1] = current;
+				items[index] = previous;
 				await this.saveAndRender();
 			});
 		new ButtonComponent(actions)
 			.setButtonText("Down")
-			.setDisabled(index >= profile.entries.length - 1)
+			.setDisabled(index >= items.length - 1)
 			.onClick(async () => {
-				const next = profile.entries[index + 1];
-				const current = profile.entries[index];
+				const next = items[index + 1];
+				const current = items[index];
 				if (!next || !current) {
 					return;
 				}
-				profile.entries[index + 1] = current;
-				profile.entries[index] = next;
+				items[index + 1] = current;
+				items[index] = next;
 				await this.saveAndRender();
 			});
 		new ButtonComponent(actions)
 			.setButtonText("Delete")
 			.setWarning()
 			.onClick(async () => {
-				profile.entries = profile.entries.filter((item) => item.id !== entry.id);
+				items.splice(index, 1);
 				await this.saveAndRender();
 			});
-		new ButtonComponent(actions).setButtonText("Add active note").onClick(async () => {
-			const activeFile = this.plugin.app.workspace.getActiveFile();
-			if (!(activeFile instanceof TFile) || activeFile.extension !== "md") {
-				new Notice("Open a Markdown note to add it to this entry.");
-				return;
+
+		if (item.kind === "note") {
+			new ButtonComponent(actions).setButtonText("Add active note").onClick(async () => {
+				const activeFile = this.plugin.app.workspace.getActiveFile();
+				if (!(activeFile instanceof TFile) || activeFile.extension !== "md") {
+					new Notice("Open a Markdown note to add it to this entry.");
+					return;
+				}
+
+				const existing = item.notePaths.trim();
+				item.notePaths =
+					existing.length > 0 ? `${existing}\n${activeFile.path}` : activeFile.path;
+				await this.saveAndRender();
+			});
+
+			this.renderTextInput(card, "Entry title", item.title, async (value) => {
+				item.title = value.trim();
+				await this.saveAndRender();
+			});
+			this.renderTextInput(card, "Part header (optional)", item.partTitle || "", async (value) => {
+				item.partTitle = value.trim();
+				await this.saveAndRender();
+			});
+			this.renderTextInput(card, "Scene header (optional)", item.sceneHeader || "", async (value) => {
+				item.sceneHeader = value.trim();
+				await this.saveAndRender();
+			});
+			this.renderTextAreaInput(card, "Note paths", item.notePaths, async (value) => {
+				item.notePaths = value.trim();
+				await this.saveAndRender();
+			});
+			const listedNotes = parseStoryNotePaths(item.notePaths).length;
+			card.createDiv({
+				cls: "vault-binder-book-meta",
+				text: `${listedNotes} listed note${listedNotes === 1 ? "" : "s"}`,
+			});
+		} else {
+			// kind === "group"
+			this.renderTextInput(card, "Part title", item.title, async (value) => {
+				item.title = value.trim();
+				await this.saveAndRender();
+			});
+
+			const groupEntries = card.createDiv({ cls: "vault-binder-group-entries" });
+			for (let i = 0; i < item.entries.length; i += 1) {
+				const nestedItem = item.entries[i];
+				if (!nestedItem) {
+					continue;
+				}
+				this.renderStoryItem(groupEntries, profile, item.entries, nestedItem, i);
 			}
 
-			const existing = entry.notePaths.trim();
-			entry.notePaths =
-				existing.length > 0 ? `${existing}\n${activeFile.path}` : activeFile.path;
-			await this.saveAndRender();
-		});
-
-		this.renderTextInput(card, "Entry title", entry.title, async (value) => {
-			entry.title = value.trim();
-			await this.saveAndRender();
-		});
-		this.renderTextAreaInput(card, "Note paths", entry.notePaths, async (value) => {
-			entry.notePaths = value.trim();
-			await this.saveAndRender();
-		});
-		const listedNotes = parseStoryNotePaths(entry.notePaths).length;
-		card.createDiv({
-			cls: "vault-binder-book-meta",
-			text: `${listedNotes} listed note${listedNotes === 1 ? "" : "s"}`,
-		});
+			const groupActions = card.createDiv({ cls: "vault-binder-book-actions" });
+			new ButtonComponent(groupActions).setButtonText("Add note to part").onClick(async () => {
+				item.entries.push(createNewStoryBookEntry());
+				await this.saveAndRender();
+			});
+			new ButtonComponent(groupActions).setButtonText("Add sub-part").onClick(async () => {
+				item.entries.push(createNewStoryBookGroup());
+				await this.saveAndRender();
+			});
+		}
 	}
 
 	private renderTagQueryInput(

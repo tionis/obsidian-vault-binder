@@ -199,9 +199,9 @@ ${turns}
 function renderTimelineNode(node: TimelineNode, context: RenderContext): string {
 	const items = node.entries
 		.filter((entry) => !entry.metadata.includes("skip"))
-		.map((entry) => {
-			const title = entry.title ? `<h4>${renderInlineMarkdown(entry.title, context)}</h4>` : "";
-			const body = entry.body ? `<p>${renderInlineMarkdown(entry.body, context)}</p>` : "";
+		.map((entry, index) => {
+			const title = entry.title ? `<h4 class="vb-timeline-title">${renderInlineMarkdown(entry.title, context)}</h4>` : "";
+			const body = entry.body ? `<div class="vb-timeline-body">${renderParagraphs(entry.body, context)}</div>` : "";
 			const entryClasses = [
 				"vb-timeline-entry",
 				entry.metadata.includes("no-icon") ? "vb-timeline-entry-no-icon" : "",
@@ -209,7 +209,11 @@ function renderTimelineNode(node: TimelineNode, context: RenderContext): string 
 			]
 				.filter(Boolean)
 				.join(" ");
-			return `<li class="${entryClasses}">${title}${body}</li>`;
+			const marker = node.numbered ? `<span class="vb-timeline-number">${index + 1}</span>` : '<span class="vb-timeline-dot"></span>';
+			return `<li class="${entryClasses}">
+<div class="vb-timeline-marker">${marker}</div>
+<div class="vb-timeline-content">${title}${body}</div>
+</li>`;
 		})
 		.join("\n");
 
@@ -223,7 +227,7 @@ function renderTimelineNode(node: TimelineNode, context: RenderContext): string 
 		.join(" ");
 
 	return `<section class="vb-timeline vb-timeline-${orientation} vb-timeline-${numbering} ${options}" data-line="${node.line}">
-<ol>
+<ol class="vb-timeline-list">
 ${items}
 </ol>
 </section>`;
@@ -928,13 +932,22 @@ th img, td img { height: auto; max-width: min(100%, 12rem); }
 .vb-turn + .vb-turn { margin-top: 0.6rem; }
 .vb-speaker { font-weight: 700; margin: 0 0 0.15rem 0; }
 .vb-utterance { margin: 0; }
-.vb-timeline { margin: 0 0 1rem 0; }
-.vb-timeline ol { margin: 0; padding-left: 1.3rem; }
-.vb-timeline-entry + .vb-timeline-entry { margin-top: 0.6rem; }
-.vb-timeline-entry h4 { margin: 0 0 0.15rem 0; font-size: 1rem; }
-.vb-timeline-entry p { margin: 0; }
-.vb-timeline-no-icon ol, .vb-timeline-entry-no-icon { list-style: none; padding-left: 0; }
-.vb-timeline-no-fancy, .vb-timeline-entry-no-fancy { border: none; box-shadow: none; }
+.vb-timeline { margin: 0 0 1.2rem 0; position: relative; }
+.vb-timeline-list { list-style: none; margin: 0; padding: 0; }
+.vb-timeline-vertical .vb-timeline-list { border-left: 2px solid #ddd; margin-left: 0.75rem; padding-left: 1.2rem; }
+.vb-timeline-horizontal .vb-timeline-list { display: flex; overflow-x: auto; padding-bottom: 0.5rem; }
+.vb-timeline-entry { position: relative; }
+.vb-timeline-vertical .vb-timeline-entry + .vb-timeline-entry { margin-top: 1rem; }
+.vb-timeline-horizontal .vb-timeline-entry { flex: 0 0 15rem; margin-right: 1rem; border-top: 2px solid #ddd; padding-top: 1rem; }
+.vb-timeline-marker { position: absolute; }
+.vb-timeline-vertical .vb-timeline-marker { left: -1.7rem; top: 0.2rem; width: 1rem; text-align: center; }
+.vb-timeline-horizontal .vb-timeline-marker { top: -1.6rem; left: 0; }
+.vb-timeline-dot { background: #999; border-radius: 50%; display: inline-block; height: 0.6rem; width: 0.6rem; }
+.vb-timeline-number { background: #eee; border: 1px solid #ccc; border-radius: 50%; display: inline-block; font-size: 0.7rem; height: 1.2rem; line-height: 1.2rem; width: 1.2rem; text-align: center; }
+.vb-timeline-title { margin: 0 0 0.2rem 0; font-size: 1rem; }
+.vb-timeline-body p { margin: 0; }
+.vb-timeline-no-icon .vb-timeline-marker { display: none; }
+.vb-timeline-no-icon .vb-timeline-list { border: none; padding-left: 0; }
 .vb-letter { border: 1px solid #ddd; margin: 0 0 1rem 0; padding: 0.8rem; }
 .vb-letter h3 { margin: 0 0 0.5rem 0; }
 .vb-letter p { margin: 0 0 0.5rem 0; }

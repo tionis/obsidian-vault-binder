@@ -1,10 +1,19 @@
 import { TFile, normalizePath } from "obsidian";
 import type VaultBinderPlugin from "../main";
-import type { StoryBookProfile } from "../settings";
+import type { StoryBookItem, StoryBookProfile } from "../settings";
+
+export interface ResolvedStoryBookGroup {
+	title: string;
+	files: TFile[];
+	subgroups: ResolvedStoryBookGroup[];
+}
 
 export interface ResolvedStoryBookSelection {
 	files: TFile[];
+	groups: ResolvedStoryBookGroup[];
 	chapterTitleByPath: Map<string, string>;
+	chapterSceneHeaderByPath: Map<string, string>;
+	chapterPartTitleByPath: Map<string, string>;
 	missingPaths: string[];
 	duplicateCount: number;
 	emptyEntryCount: number;
@@ -30,53 +39,92 @@ export function resolveStoryBookSelection(
 	plugin: VaultBinderPlugin,
 	profile: StoryBookProfile
 ): ResolvedStoryBookSelection {
-	const files: TFile[] = [];
+	const allFiles: TFile[] = [];
+	const topLevelGroups: ResolvedStoryBookGroup[] = [];
 	const chapterTitleByPath = new Map<string, string>();
+	const chapterSceneHeaderByPath = new Map<string, string>();
+	const chapterPartTitleByPath = new Map<string, string>();
 	const missingPaths: string[] = [];
 	const seenFilePaths = new Set<string>();
 	let duplicateCount = 0;
 	let emptyEntryCount = 0;
 
-	for (const entry of profile.entries) {
-		const noteRefs = parseStoryNoteRefs(entry.notePaths);
-		if (noteRefs.length === 0) {
-			emptyEntryCount += 1;
-			continue;
-		}
+	function resolveItems(items: StoryBookItem[], parentResolvedGroup?: ResolvedStoryBookGroup) {
+		for (const item of items) {
+			if (item.kind === "group") {
+				const resolvedGroup: ResolvedStoryBookGroup = {
+					title: item.title,
+					files: [],
+					subgroups: [],
+				};
 
-		for (const noteRef of noteRefs) {
-			const file = resolveStoryNotePath(plugin, noteRef.path);
-			if (!file) {
-				missingPaths.push(noteRef.path);
+				if (parentResolvedGroup) {
+					parentResolvedGroup.subgroups.push(resolvedGroup);
+				} else {
+					topLevelGroups.push(resolvedGroup);
+				}
+
+				resolveItems(item.entries, resolvedGroup);
 				continue;
 			}
 
-			if (seenFilePaths.has(file.path)) {
-				duplicateCount += 1;
+			// It's a note
+			const noteRefs = parseStoryNoteRefs(item.notePaths);
+			if (noteRefs.length === 0) {
+				emptyEntryCount += 1;
 				continue;
 			}
 
-			seenFilePaths.add(file.path);
-			files.push(file);
-			if (noteRef.chapterTitle) {
-				chapterTitleByPath.set(file.path, noteRef.chapterTitle);
-				continue;
-			}
+			for (const noteRef of noteRefs) {
+				const file = resolveStoryNotePath(plugin, noteRef.path);
+				if (!file) {
+					missingPaths.push(noteRef.path);
+					continue;
+				}
 
-			const entryTitle = entry.title.trim();
-			if (entryTitle.length > 0) {
-				const chapterTitle =
-					noteRefs.length === 1
-						? entryTitle
-						: `${entryTitle} - ${file.basename}`;
-				chapterTitleByPath.set(file.path, chapterTitle);
+				if (seenFilePaths.has(file.path)) {
+					duplicateCount += 1;
+					continue;
+				}
+
+				seenFilePaths.add(file.path);
+				allFiles.push(file);
+				if (parentResolvedGroup) {
+					parentResolvedGroup.files.push(file);
+				}
+
+				if (item.sceneHeader && item.sceneHeader.trim().length > 0) {
+					chapterSceneHeaderByPath.set(file.path, item.sceneHeader.trim());
+				}
+				if (item.partTitle && item.partTitle.trim().length > 0) {
+					chapterPartTitleByPath.set(file.path, item.partTitle.trim());
+				}
+
+				if (noteRef.chapterTitle) {
+					chapterTitleByPath.set(file.path, noteRef.chapterTitle);
+					continue;
+				}
+
+				const entryTitle = item.title.trim();
+				if (entryTitle.length > 0) {
+					const chapterTitle =
+						noteRefs.length === 1
+							? entryTitle
+							: `${entryTitle} - ${file.basename}`;
+					chapterTitleByPath.set(file.path, chapterTitle);
+				}
 			}
 		}
 	}
 
+	resolveItems(profile.entries);
+
 	return {
-		files,
+		files: allFiles,
+		groups: topLevelGroups,
 		chapterTitleByPath,
+		chapterSceneHeaderByPath,
+		chapterPartTitleByPath,
 		missingPaths: [...new Set(missingPaths)],
 		duplicateCount,
 		emptyEntryCount,

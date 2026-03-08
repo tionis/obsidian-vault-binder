@@ -2,10 +2,13 @@ import { TFile, parseYaml, stringifyYaml } from "obsidian";
 import type VaultBinderPlugin from "./main";
 import {
 	createNewStoryBookEntry,
+	createNewStoryBookGroup,
 	ensureExportProfiles,
 	type EpubExportProfile,
 	type EpubChapterSortMode,
 	type StoryBookEntry,
+	type StoryBookGroup,
+	type StoryBookItem,
 	type StoryBookProfile,
 } from "./settings";
 import { normalizeAudienceList } from "./audience";
@@ -218,7 +221,7 @@ function parseStoryConfigFrontmatter(values: Record<string, unknown>): ParsedSto
 
 	const name = readString(values.name) || "New story profile";
 	const audience = normalizeAudienceList(values.audience);
-	const entries: StoryBookEntry[] = parseStoryEntries(values.entries);
+	const entries: StoryBookItem[] = parseStoryItems(values.entries);
 	const isDefault = values.isDefault === true;
 
 	return {
@@ -232,28 +235,46 @@ function parseStoryConfigFrontmatter(values: Record<string, unknown>): ParsedSto
 	};
 }
 
-function parseStoryEntries(rawEntries: unknown): StoryBookEntry[] {
-	if (!Array.isArray(rawEntries)) {
+function parseStoryItems(rawItems: unknown): StoryBookItem[] {
+	if (!Array.isArray(rawItems)) {
 		return [];
 	}
 
-	const entries: StoryBookEntry[] = [];
-	for (const rawEntry of rawEntries) {
-		if (!isRecord(rawEntry)) {
+	const items: StoryBookItem[] = [];
+	for (const rawItem of rawItems) {
+		if (!isRecord(rawItem)) {
 			continue;
 		}
 
-		const id = readString(rawEntry.id) || createGeneratedId("story-entry");
-		const title = readString(rawEntry.title);
-		const notePaths = readNotePaths(rawEntry.notePaths);
-		entries.push({
-			id,
-			title,
-			notePaths,
-		});
+		const kind = readString(rawItem.kind) || "note";
+		if (kind === "group") {
+			const id = readString(rawItem.id) || createGeneratedId("story-group");
+			const title = readString(rawItem.title) || "New Part";
+			const nestedEntries = parseStoryItems(rawItem.entries);
+			items.push({
+				kind: "group",
+				id,
+				title,
+				entries: nestedEntries,
+			});
+		} else {
+			const id = readString(rawItem.id) || createGeneratedId("story-entry");
+			const title = readString(rawItem.title);
+			const sceneHeader = readString(rawItem.sceneHeader);
+			const partTitle = readString(rawItem.partTitle);
+			const notePaths = readNotePaths(rawItem.notePaths);
+			items.push({
+				kind: "note",
+				id,
+				title,
+				sceneHeader,
+				partTitle,
+				notePaths,
+			});
+		}
 	}
 
-	return entries;
+	return items;
 }
 
 function readNotePaths(rawValue: unknown): string {
@@ -298,14 +319,31 @@ function buildStoryConfigNoteContent(profile: StoryBookProfile, isDefault: boole
 		name: profile.name,
 		audience: profile.audience,
 		isDefault,
-		entries: profile.entries.map((entry) => ({
-			id: entry.id,
-			title: entry.title,
-			notePaths: entry.notePaths,
-		})),
+		entries: serializeStoryItems(profile.entries),
 	}).trimEnd();
 
 	return `---\n${frontmatter}\n---\n\n# ${profile.name}\n\nManaged by vault-binder.\n`;
+}
+
+function serializeStoryItems(items: StoryBookItem[]): any[] {
+	return items.map((item) => {
+		if (item.kind === "group") {
+			return {
+				kind: "group",
+				id: item.id,
+				title: item.title,
+				entries: serializeStoryItems(item.entries),
+			};
+		}
+		return {
+			kind: "note",
+			id: item.id,
+			title: item.title,
+			sceneHeader: item.sceneHeader,
+			partTitle: item.partTitle,
+			notePaths: item.notePaths,
+		};
+	});
 }
 
 async function upsertMarkdownFile(

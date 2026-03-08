@@ -153,6 +153,18 @@ If your plugin does not need CSS, delete this file.
 	margin: 0;
 }
 
+.vault-binder-entry-group {
+	border-style: solid;
+	background-color: var(--background-secondary);
+}
+
+.vault-binder-group-entries {
+	margin-left: 1.2rem;
+	border-left: 2px solid var(--background-modifier-border);
+	padding-left: 0.8rem;
+	margin-top: 0.5rem;
+}
+
 .vault-binder-story-preview,
 .vault-binder-profile-preview {
 	max-height: 60vh;

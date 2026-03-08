@@ -76,4 +76,13 @@ This is a story block if parsed.
 Wait, supportedNodes handles maps and frontmatter.
 `);
 
+await runSnapshotTest("timeline-complex", `
+# Timeline
+> [!timeline] +horizontal +numbered
+> ## Event 1
+> Body 1
+> ## Event 2
+> Body 2
+`);
+
 console.log("\nAll snapshot tests passed! ✨");

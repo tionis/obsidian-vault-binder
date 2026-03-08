@@ -11,6 +11,7 @@ import {
 } from "./exportStoryBookProfileAsEpub";
 import { openBookManager } from "./openBookManager";
 import { openPluginHelp } from "./openPluginHelp";
+import { cleanupExports } from "./cleanupExports";
 import { previewStoryBookProfileSelection } from "./previewStoryBookProfileSelection";
 import { previewBookProfileSelection } from "./previewBookProfileSelection";
 import { exportTagSelectionAsEpub } from "./exportTagSelectionAsEpub";
@@ -27,6 +28,12 @@ export function registerCommands(plugin: VaultBinderPlugin): void {
 		id: "open-plugin-help",
 		name: "Open vault binder help",
 		callback: async () => openPluginHelp(plugin),
+	});
+
+	plugin.addCommand({
+		id: "cleanup-exports",
+		name: "Cleanup exported ebooks",
+		callback: async () => cleanupExports(plugin),
 	});
 
 	if (plugin.settings.enableFancyStoryAnalyzer) {
