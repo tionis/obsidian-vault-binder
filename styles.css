@@ -26,7 +26,9 @@ If your plugin does not need CSS, delete this file.
 
 .vault-binder-book-toolbar {
 	display: flex;
+	gap: 0.5rem;
 	justify-content: flex-end;
+	margin-bottom: 0.5rem;
 }
 
 .vault-binder-book-card {
@@ -114,13 +116,45 @@ If your plugin does not need CSS, delete this file.
 	border-radius: 6px;
 	padding: 0.55rem;
 	margin-bottom: 0.55rem;
+	position: relative;
+	transition: background-color 0.15s ease-in-out;
+}
+
+.vault-binder-entry-card-dragging {
+	opacity: 0.4;
+}
+
+.vault-binder-entry-card-drag-over {
+	background-color: var(--background-secondary-alt);
+	border-style: solid;
+	border-color: var(--interactive-accent);
+}
+
+.vault-binder-entry-header {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin-bottom: 0.35rem;
+}
+
+.vault-binder-drag-handle {
+	color: var(--text-muted);
+	cursor: grab;
+	font-size: 1.1rem;
+	line-height: 1;
+	user-select: none;
+}
+
+.vault-binder-drag-handle:active {
+	cursor: grabbing;
 }
 
 .vault-binder-entry-card h5 {
-	margin: 0 0 0.35rem 0;
+	margin: 0;
 }
 
-.vault-binder-story-preview {
+.vault-binder-story-preview,
+.vault-binder-profile-preview {
 	max-height: 60vh;
 	overflow: auto;
 	white-space: pre-wrap;

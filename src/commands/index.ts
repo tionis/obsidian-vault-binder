@@ -12,6 +12,7 @@ import {
 import { openBookManager } from "./openBookManager";
 import { openPluginHelp } from "./openPluginHelp";
 import { previewStoryBookProfileSelection } from "./previewStoryBookProfileSelection";
+import { previewBookProfileSelection } from "./previewBookProfileSelection";
 import { exportTagSelectionAsEpub } from "./exportTagSelectionAsEpub";
 import { previewSupportedXhtml } from "./previewSupportedXhtml";
 
@@ -71,6 +72,12 @@ export function registerCommands(plugin: VaultBinderPlugin): void {
 			id: "export-default-book-profile-as-epub",
 			name: "Export default book profile as epub",
 			callback: async () => exportDefaultBookProfileAsEpub(plugin),
+		});
+
+		plugin.addCommand({
+			id: "preview-book-profile-selection",
+			name: "Preview wiki profile selection",
+			callback: async () => previewBookProfileSelection(plugin),
 		});
 	}
 

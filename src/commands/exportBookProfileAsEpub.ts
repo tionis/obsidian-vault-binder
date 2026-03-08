@@ -4,7 +4,12 @@ import type { EpubExportProfile } from "../settings";
 import { buildEpubBookAsync } from "../epub/buildEpubBook";
 import { buildVaultBinderIdentifier } from "../epub/bookIdentifiers";
 import { sortMarkdownFilesForExport } from "../epub/chapterSorting";
-import { buildRenderableChapters, getMatchingFilesForTagQuery, parseTagQuery } from "../epub/tagQuerySelection";
+import {
+	buildRenderableChapters,
+	getMatchingFilesForTagQuery,
+	parseTagQuery,
+	isTagQueryEmpty,
+} from "../epub/tagQuerySelection";
 import { getStableEpubPath, normalizeVaultFolderPath } from "../utils/vaultPaths";
 import { reportExportProgress, type ExportRunOptions } from "./exportProgress";
 
@@ -59,14 +64,14 @@ async function exportUsingProfile(
 		return;
 	}
 
-	const queryTags = parseTagQuery(profile.tagQuery);
-	if (queryTags.length === 0) {
-		new Notice(`Profile "${profile.name}" has no valid tags.`);
+	const query = parseTagQuery(profile.tagQuery);
+	if (isTagQueryEmpty(query)) {
+		new Notice(`Profile "${profile.name}" has no valid tags or path filters.`);
 		return;
 	}
 
 	reportExportProgress(options, `Finding notes for "${profile.name}"`, 0.08);
-	const matchingFiles = getMatchingFilesForTagQuery(plugin, queryTags, profile.requireAllTags);
+	const matchingFiles = getMatchingFilesForTagQuery(plugin, query, profile.requireAllTags);
 	if (matchingFiles.length === 0) {
 		new Notice(`No notes matched profile "${profile.name}".`);
 		return;

@@ -1,8 +1,9 @@
 import { App, Modal } from "obsidian";
 
-export class StoryBookProfilePreviewModal extends Modal {
+export class ProfilePreviewModal extends Modal {
 	constructor(
 		app: App,
+		private readonly title: string,
 		private readonly profileName: string,
 		private readonly previewText: string
 	) {
@@ -13,11 +14,11 @@ export class StoryBookProfilePreviewModal extends Modal {
 		const { contentEl } = this;
 		contentEl.empty();
 
-		contentEl.createEl("h2", { text: "Story profile preview" });
+		contentEl.createEl("h2", { text: this.title });
 		contentEl.createEl("p", { text: `Profile: ${this.profileName}` });
 
 		const pre = contentEl.createEl("pre");
-		pre.addClass("vault-binder-story-preview");
+		pre.addClass("vault-binder-profile-preview");
 		pre.setText(this.previewText);
 	}
 

@@ -23,15 +23,70 @@ export interface BuildRenderableChaptersProgress {
 	filePath?: string;
 }
 
-export function parseTagQuery(rawQuery: string): string[] {
-	return [
-		...new Set(
-			rawQuery
-				.split(/[,\s]+/)
-				.map((token) => normalizeTag(token))
-				.filter(Boolean)
-		),
-	];
+export interface TagQuery {
+	includeTags: string[];
+	excludeTags: string[];
+	includePaths: string[];
+	excludePaths: string[];
+}
+
+export function parseTagQuery(rawQuery: string): TagQuery {
+	const tokens = rawQuery.split(/[,\s]+/).filter(Boolean);
+	const includeTags: string[] = [];
+	const excludeTags: string[] = [];
+	const includePaths: string[] = [];
+	const excludePaths: string[] = [];
+
+	for (const token of tokens) {
+		if (token.startsWith("-#")) {
+			excludeTags.push(normalizeTag(token.slice(1)));
+		} else if (token.startsWith("#")) {
+			includeTags.push(normalizeTag(token));
+		} else if (token.startsWith("-path:")) {
+			excludePaths.push(token.slice(6).toLowerCase());
+		} else if (token.startsWith("path:")) {
+			includePaths.push(token.slice(5).toLowerCase());
+		} else if (token.startsWith("-")) {
+			// Assume it's an exclude tag if it starts with - but not -path:
+			excludeTags.push(normalizeTag(token.slice(1)));
+		} else {
+			// Default to include tag
+			includeTags.push(normalizeTag(token));
+		}
+	}
+
+	return {
+		includeTags: [...new Set(includeTags)],
+		excludeTags: [...new Set(excludeTags)],
+		includePaths: [...new Set(includePaths)],
+		excludePaths: [...new Set(excludePaths)],
+	};
+}
+
+export function isTagQueryEmpty(query: TagQuery): boolean {
+	return (
+		query.includeTags.length === 0 &&
+		query.excludeTags.length === 0 &&
+		query.includePaths.length === 0 &&
+		query.excludePaths.length === 0
+	);
+}
+
+export function stringifyTagQuery(query: TagQuery): string {
+	const parts: string[] = [];
+	for (const tag of query.includeTags) {
+		parts.push(tag);
+	}
+	for (const tag of query.excludeTags) {
+		parts.push(`-${tag}`);
+	}
+	for (const path of query.includePaths) {
+		parts.push(`path:${path}`);
+	}
+	for (const path of query.excludePaths) {
+		parts.push(`-path:${path}`);
+	}
+	return parts.join(" ");
 }
 
 export function normalizeTag(value: string): string {
@@ -45,12 +100,12 @@ export function normalizeTag(value: string): string {
 
 export function getMatchingFilesForTagQuery(
 	plugin: VaultBinderPlugin,
-	queryTags: string[],
+	query: TagQuery,
 	requireAllTags: boolean
 ): TFile[] {
 	return plugin.app.vault
 		.getMarkdownFiles()
-		.filter((file) => noteMatchesTagQuery(plugin, file, queryTags, requireAllTags));
+		.filter((file) => noteMatchesTagQuery(plugin, file, query, requireAllTags));
 }
 
 export async function buildRenderableChapters(
@@ -288,18 +343,39 @@ function insertBeforeClosingBody(xhtml: string, fragment: string): string {
 function noteMatchesTagQuery(
 	plugin: VaultBinderPlugin,
 	file: TFile,
-	queryTags: string[],
+	query: TagQuery,
 	requireAllTags: boolean
 ): boolean {
+	const lowercasePath = file.path.toLowerCase();
+
+	if (query.excludePaths.some((p) => lowercasePath.includes(p))) {
+		return false;
+	}
+
+	if (query.includePaths.length > 0 && !query.includePaths.some((p) => lowercasePath.includes(p))) {
+		return false;
+	}
+
 	const cache = plugin.app.metadataCache.getFileCache(file);
 	if (!cache) {
 		return false;
 	}
 
 	const noteTags = collectTags(cache);
+
+	if (query.excludeTags.some((tag) => noteTags.has(tag))) {
+		return false;
+	}
+
+	if (query.includeTags.length === 0) {
+		// If there are no tags to include, it's a match if not excluded by path.
+		// (Assuming a path-only or exclusion-only query is valid)
+		return true;
+	}
+
 	return requireAllTags
-		? queryTags.every((queryTag) => noteTags.has(queryTag))
-		: queryTags.some((queryTag) => noteTags.has(queryTag));
+		? query.includeTags.every((tag) => noteTags.has(tag))
+		: query.includeTags.some((tag) => noteTags.has(tag));
 }
 
 function collectTags(cache: CachedMetadata | null): Set<string> {

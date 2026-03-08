@@ -6,7 +6,7 @@ import {
 	resolveStoryBookSelection,
 	type ResolvedStoryBookSelection,
 } from "../epub/storyBookProfile";
-import { StoryBookProfilePreviewModal } from "../ui/StoryBookProfilePreviewModal";
+import { ProfilePreviewModal } from "../ui/ProfilePreviewModal";
 
 export async function previewStoryBookProfileSelection(
 	plugin: VaultBinderPlugin
@@ -18,7 +18,12 @@ export async function previewStoryBookProfileSelection(
 
 	const selection = resolveStoryBookSelection(plugin, profile);
 	const previewText = buildStoryProfilePreviewText(profile, selection);
-	new StoryBookProfilePreviewModal(plugin.app, profile.name, previewText).open();
+	new ProfilePreviewModal(
+		plugin.app,
+		"Story profile preview",
+		profile.name,
+		previewText
+	).open();
 }
 
 async function selectStoryProfile(

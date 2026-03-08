@@ -3,7 +3,14 @@ import type VaultBinderPlugin from "../main";
 import { buildEpubBookAsync } from "../epub/buildEpubBook";
 import { buildVaultBinderIdentifier } from "../epub/bookIdentifiers";
 import { sortMarkdownFilesForExport } from "../epub/chapterSorting";
-import { buildRenderableChapters, getMatchingFilesForTagQuery, parseTagQuery } from "../epub/tagQuerySelection";
+import {
+	buildRenderableChapters,
+	getMatchingFilesForTagQuery,
+	parseTagQuery,
+	isTagQueryEmpty,
+	stringifyTagQuery,
+	type TagQuery,
+} from "../epub/tagQuerySelection";
 import { getStableEpubPath } from "../utils/vaultPaths";
 import { reportExportProgress, type ExportRunOptions } from "./exportProgress";
 
@@ -12,15 +19,15 @@ export async function exportTagSelectionAsEpub(
 	options: ExportRunOptions = {}
 ): Promise<void> {
 	reportExportProgress(options, "Preparing quick tag export", 0.02);
-	const queryTags = parseTagQuery(plugin.settings.tagSelectionQuery);
+	const query = parseTagQuery(plugin.settings.tagSelectionQuery);
 	const requireAllTags = plugin.settings.tagSelectionRequireAll;
-	if (queryTags.length === 0) {
-		new Notice("Set at least one tag in the tag selection query setting.");
+	if (isTagQueryEmpty(query)) {
+		new Notice("Set at least one tag or path filter in the tag selection query setting.");
 		return;
 	}
 
 	reportExportProgress(options, "Finding matching notes", 0.08);
-	const matchingFiles = getMatchingFilesForTagQuery(plugin, queryTags, requireAllTags);
+	const matchingFiles = getMatchingFilesForTagQuery(plugin, query, requireAllTags);
 	if (matchingFiles.length === 0) {
 		new Notice("No notes matched the configured tag selection query.");
 		return;
@@ -61,8 +68,8 @@ export async function exportTagSelectionAsEpub(
 	}
 
 	const exportDate = new Date();
-	const bookId = buildQuickTagBookId(queryTags);
-	const collectionTitle = buildCollectionTitle(queryTags);
+	const bookId = buildQuickTagBookId(query);
+	const collectionTitle = buildCollectionTitle(query);
 	reportExportProgress(options, "Packing EPUB", 0.85);
 	const epubBytes = await buildEpubBookAsync({
 		title: collectionTitle,
@@ -89,13 +96,14 @@ export async function exportTagSelectionAsEpub(
 	);
 }
 
-function buildCollectionTitle(queryTags: string[]): string {
-	return `Vault Binder Collection (${queryTags.join(", ")})`;
+function buildCollectionTitle(query: TagQuery): string {
+	const summary = stringifyTagQuery(query);
+	return `Vault Binder Collection (${summary})`;
 }
 
-function buildQuickTagBookId(queryTags: string[]): string {
-	const sortedTags = [...queryTags].sort((left, right) => left.localeCompare(right));
-	return `quick-tag-selection:${sortedTags.join(",")}`;
+function buildQuickTagBookId(query: TagQuery): string {
+	const summary = stringifyTagQuery(query);
+	return `quick-tag-selection:${summary}`;
 }
 
 async function getCollectionPath(

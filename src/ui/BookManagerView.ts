@@ -38,11 +38,15 @@ import {
 import { parseStoryNotePaths, resolveStoryBookSelection } from "../epub/storyBookProfile";
 import {
 	getMatchingFilesForTagQuery,
+	isTagQueryEmpty,
 	normalizeTag,
 	parseTagQuery,
+	stringifyTagQuery,
 } from "../epub/tagQuerySelection";
+import { sortMarkdownFilesForExport } from "../epub/chapterSorting";
 import { normalizeVaultFolderPath } from "../utils/vaultPaths";
-import { StoryBookProfilePreviewModal } from "./StoryBookProfilePreviewModal";
+import { ProfilePreviewModal } from "./ProfilePreviewModal";
+import { ImportProfileModal } from "./ImportProfileModal";
 import { TagPickerModal, type TagSuggestion } from "./TagPickerModal";
 import { openPluginHelpView } from "./PluginHelpView";
 
@@ -64,6 +68,8 @@ export class BookManagerView extends ItemView {
 	private buildProgressTextEl: HTMLElement | null = null;
 	private buildProgressBarEl: HTMLProgressElement | null = null;
 	private audienceMappingDraftRows: AudienceMappingRow[] | null = null;
+	private draggedEntryIndex: number | null = null;
+	private draggedProfileId: string | null = null;
 
 	constructor(leaf: WorkspaceLeaf, plugin: VaultBinderPlugin) {
 		super(leaf);
@@ -257,6 +263,37 @@ export class BookManagerView extends ItemView {
 			);
 			await this.saveAndRender();
 		});
+		new ButtonComponent(toolbar).setButtonText("Import wiki profile").onClick(() => {
+			new ImportProfileModal(this.plugin.app, "wiki", (profile) => {
+				this.plugin.settings.exportProfiles.push(profile as EpubExportProfile);
+				void this.saveAndRender();
+			}).open();
+		});
+
+		if (this.plugin.settings.exportProfiles.length > 1) {
+			new ButtonComponent(toolbar).setButtonText("Duplicate all").onClick(async () => {
+				const duplicates: EpubExportProfile[] = [];
+				for (const profile of this.plugin.settings.exportProfiles) {
+					const duplicate = createNewExportProfile(profile.tagQuery);
+					duplicate.name = `${profile.name} copy`.trim();
+					duplicate.audience = profile.audience;
+					duplicate.requireAllTags = profile.requireAllTags;
+					duplicate.sortMode = profile.sortMode;
+					duplicates.push(duplicate);
+				}
+				this.plugin.settings.exportProfiles.push(...duplicates);
+				await this.saveAndRender();
+			});
+			new ButtonComponent(toolbar)
+				.setButtonText("Delete all")
+				.setWarning()
+				.onClick(async () => {
+					if (confirm("Are you sure you want to delete ALL wiki profiles?")) {
+						this.plugin.settings.exportProfiles = [];
+						await this.saveAndRender();
+					}
+				});
+		}
 
 		for (const profile of this.plugin.settings.exportProfiles) {
 			this.renderWikiProfileCard(container, profile);
@@ -272,20 +309,19 @@ export class BookManagerView extends ItemView {
 				"Used by the command \"Export tag selection as epub\". Manage full reusable books as profiles below.",
 		});
 
-		const queryTags = parseTagQuery(this.plugin.settings.tagSelectionQuery);
-		const matchingCount =
-			queryTags.length > 0
-				? getMatchingFilesForTagQuery(
-						this.plugin,
-						queryTags,
-						this.plugin.settings.tagSelectionRequireAll
-					).length
-				: 0;
+		const query = parseTagQuery(this.plugin.settings.tagSelectionQuery);
+		const matchingCount = !isTagQueryEmpty(query)
+			? getMatchingFilesForTagQuery(
+					this.plugin,
+					query,
+					this.plugin.settings.tagSelectionRequireAll
+				).length
+			: 0;
 		card.createDiv({
 			cls: "vault-binder-book-meta",
 			text: `${matchingCount} matched notes | Audience: ${this.plugin.settings.tagSelectionAudience}`,
 		});
-		if (queryTags.length === 0) {
+		if (isTagQueryEmpty(query)) {
 			card.createDiv({
 				cls: "vault-binder-book-warning",
 				text: "Tag query is empty.",
@@ -299,6 +335,36 @@ export class BookManagerView extends ItemView {
 				"Failed to build the quick tag selection ebook."
 			);
 		}).setDisabled(this.isBuildRunning);
+		new ButtonComponent(actions).setButtonText("Preview selection").onClick(() => {
+			const query = parseTagQuery(this.plugin.settings.tagSelectionQuery);
+			const matchingFiles = getMatchingFilesForTagQuery(
+				this.plugin,
+				query,
+				this.plugin.settings.tagSelectionRequireAll
+			);
+			const sortedFiles = sortMarkdownFilesForExport(
+				matchingFiles,
+				this.plugin.settings.tagSelectionSortMode
+			);
+
+			const previewText = this.buildBookProfilePreviewText(
+				{
+					id: "quick-tag",
+					name: "Quick tag selection",
+					tagQuery: this.plugin.settings.tagSelectionQuery,
+					requireAllTags: this.plugin.settings.tagSelectionRequireAll,
+					sortMode: this.plugin.settings.tagSelectionSortMode,
+					audience: this.plugin.settings.tagSelectionAudience,
+				},
+				sortedFiles
+			);
+			new ProfilePreviewModal(
+				this.plugin.app,
+				"Wiki profile preview",
+				"Quick tag selection",
+				previewText
+			).open();
+		});
 
 		this.renderTagQueryInput(card, "Tag query", this.plugin.settings.tagSelectionQuery, async (value) => {
 			this.plugin.settings.tagSelectionQuery = value.trim();
@@ -345,16 +411,15 @@ export class BookManagerView extends ItemView {
 		card.createEl("h3", { text: title });
 
 		const isDefault = profile.id === this.plugin.settings.defaultExportProfileId;
-		const queryTags = parseTagQuery(profile.tagQuery);
-		const matchingCount =
-			queryTags.length > 0
-				? getMatchingFilesForTagQuery(this.plugin, queryTags, profile.requireAllTags).length
-				: 0;
+		const query = parseTagQuery(profile.tagQuery);
+		const matchingCount = !isTagQueryEmpty(query)
+			? getMatchingFilesForTagQuery(this.plugin, query, profile.requireAllTags).length
+			: 0;
 		card.createDiv({
 			cls: "vault-binder-book-meta",
 			text: `${isDefault ? "Default profile" : "Profile"} | ${matchingCount} matched notes | Audience: ${profile.audience}`,
 		});
-		if (queryTags.length === 0) {
+		if (isTagQueryEmpty(query)) {
 			card.createDiv({
 				cls: "vault-binder-book-warning",
 				text: "Tag query is empty.",
@@ -369,6 +434,23 @@ export class BookManagerView extends ItemView {
 				`Failed to build ebook for profile "${title}".`
 			);
 		}).setDisabled(this.isBuildRunning);
+		new ButtonComponent(actions).setButtonText("Preview selection").onClick(() => {
+			const query = parseTagQuery(profile.tagQuery);
+			const matchingFiles = getMatchingFilesForTagQuery(
+				this.plugin,
+				query,
+				profile.requireAllTags
+			);
+			const sortedFiles = sortMarkdownFilesForExport(matchingFiles, profile.sortMode);
+
+			const previewText = this.buildBookProfilePreviewText(profile, sortedFiles);
+			new ProfilePreviewModal(
+				this.plugin.app,
+				"Wiki profile preview",
+				profile.name,
+				previewText
+			).open();
+		});
 		new ButtonComponent(actions)
 			.setButtonText(isDefault ? "Default" : "Set default")
 			.setDisabled(isDefault)
@@ -384,6 +466,12 @@ export class BookManagerView extends ItemView {
 			duplicate.sortMode = profile.sortMode;
 			this.plugin.settings.exportProfiles.push(duplicate);
 			await this.saveAndRender();
+		});
+		new ButtonComponent(actions).setButtonText("Export").onClick(async () => {
+			const { stringifyYaml } = require("obsidian");
+			const yaml = stringifyYaml(profile);
+			await navigator.clipboard.writeText(yaml);
+			new Notice("Profile YAML copied to clipboard.");
 		});
 
 		new ButtonComponent(actions)
@@ -442,6 +530,41 @@ export class BookManagerView extends ItemView {
 			this.plugin.settings.storyBookProfiles.push(createNewStoryBookProfile());
 			await this.saveAndRender();
 		});
+		new ButtonComponent(toolbar).setButtonText("Import story profile").onClick(() => {
+			new ImportProfileModal(this.plugin.app, "story", (profile) => {
+				this.plugin.settings.storyBookProfiles.push(profile as StoryBookProfile);
+				void this.saveAndRender();
+			}).open();
+		});
+
+		if (this.plugin.settings.storyBookProfiles.length > 1) {
+			new ButtonComponent(toolbar).setButtonText("Duplicate all").onClick(async () => {
+				const duplicates: StoryBookProfile[] = [];
+				for (const profile of this.plugin.settings.storyBookProfiles) {
+					const duplicate = createNewStoryBookProfile();
+					duplicate.name = `${profile.name} copy`.trim();
+					duplicate.audience = profile.audience;
+					duplicate.entries = profile.entries.map((entry) => {
+						const copied = createNewStoryBookEntry();
+						copied.title = entry.title;
+						copied.notePaths = entry.notePaths;
+						return copied;
+					});
+					duplicates.push(duplicate);
+				}
+				this.plugin.settings.storyBookProfiles.push(...duplicates);
+				await this.saveAndRender();
+			});
+			new ButtonComponent(toolbar)
+				.setButtonText("Delete all")
+				.setWarning()
+				.onClick(async () => {
+					if (confirm("Are you sure you want to delete ALL story profiles?")) {
+						this.plugin.settings.storyBookProfiles = [];
+						await this.saveAndRender();
+					}
+				});
+		}
 
 		for (const profile of this.plugin.settings.storyBookProfiles) {
 			this.renderStoryProfileCard(container, profile);
@@ -480,7 +603,12 @@ export class BookManagerView extends ItemView {
 		new ButtonComponent(actions).setButtonText("Preview selection").onClick(() => {
 			const selection = resolveStoryBookSelection(this.plugin, profile);
 			const previewText = this.buildStoryProfilePreviewText(profile, selection);
-			new StoryBookProfilePreviewModal(this.plugin.app, profile.name, previewText).open();
+			new ProfilePreviewModal(
+				this.plugin.app,
+				"Story profile preview",
+				profile.name,
+				previewText
+			).open();
 		});
 		new ButtonComponent(actions).setButtonText("Duplicate").onClick(async () => {
 			const duplicate = createNewStoryBookProfile();
@@ -494,6 +622,12 @@ export class BookManagerView extends ItemView {
 			});
 			this.plugin.settings.storyBookProfiles.push(duplicate);
 			await this.saveAndRender();
+		});
+		new ButtonComponent(actions).setButtonText("Export").onClick(async () => {
+			const { stringifyYaml } = require("obsidian");
+			const yaml = stringifyYaml(profile);
+			await navigator.clipboard.writeText(yaml);
+			new Notice("Profile YAML copied to clipboard.");
 		});
 
 		new ButtonComponent(actions)
@@ -612,7 +746,61 @@ export class BookManagerView extends ItemView {
 		index: number
 	): void {
 		const card = container.createDiv({ cls: "vault-binder-entry-card" });
-		card.createEl("h5", { text: `Entry ${index + 1}` });
+		card.draggable = true;
+		card.addEventListener("dragstart", (event) => {
+			this.draggedEntryIndex = index;
+			this.draggedProfileId = profile.id;
+			if (event.dataTransfer) {
+				event.dataTransfer.effectAllowed = "move";
+				event.dataTransfer.setData("text/plain", index.toString());
+			}
+			card.addClass("vault-binder-entry-card-dragging");
+		});
+
+		card.addEventListener("dragover", (event) => {
+			event.preventDefault();
+			if (this.draggedProfileId !== profile.id || this.draggedEntryIndex === null) {
+				return;
+			}
+			if (event.dataTransfer) {
+				event.dataTransfer.dropEffect = "move";
+			}
+			card.addClass("vault-binder-entry-card-drag-over");
+		});
+
+		card.addEventListener("dragleave", () => {
+			card.removeClass("vault-binder-entry-card-drag-over");
+		});
+
+		card.addEventListener("drop", (event) => {
+			event.preventDefault();
+			card.removeClass("vault-binder-entry-card-drag-over");
+			if (
+				this.draggedProfileId !== profile.id ||
+				this.draggedEntryIndex === null ||
+				this.draggedEntryIndex === index
+			) {
+				return;
+			}
+
+			const entries = [...profile.entries];
+			const [draggedEntry] = entries.splice(this.draggedEntryIndex, 1);
+			if (draggedEntry) {
+				entries.splice(index, 0, draggedEntry);
+				profile.entries = entries;
+				void this.saveAndRender();
+			}
+		});
+
+		card.addEventListener("dragend", () => {
+			this.draggedEntryIndex = null;
+			this.draggedProfileId = null;
+			card.removeClass("vault-binder-entry-card-dragging");
+		});
+
+		const header = card.createDiv({ cls: "vault-binder-entry-header" });
+		header.createEl("span", { cls: "vault-binder-drag-handle", text: "⋮⋮" });
+		header.createEl("h5", { text: `Entry ${index + 1}` });
 
 		const actions = card.createDiv({ cls: "vault-binder-book-actions" });
 		new ButtonComponent(actions)
@@ -904,12 +1092,12 @@ export class BookManagerView extends ItemView {
 	}
 
 	private appendTagToQuery(rawQuery: string, tag: string): string {
-		const existing = parseTagQuery(rawQuery);
+		const query = parseTagQuery(rawQuery);
 		const normalized = tag.startsWith("#") ? tag.toLowerCase() : `#${tag.toLowerCase()}`;
-		if (!existing.includes(normalized)) {
-			existing.push(normalized);
+		if (!query.includeTags.includes(normalized)) {
+			query.includeTags.push(normalized);
 		}
-		return existing.join(" ");
+		return stringifyTagQuery(query);
 	}
 
 	private getFileTags(file: TFile): Set<string> {
@@ -1012,6 +1200,33 @@ export class BookManagerView extends ItemView {
 			lines.push("Missing paths");
 			for (const path of selection.missingPaths) {
 				lines.push(`- ${path}`);
+			}
+		}
+
+		return lines.join("\n");
+	}
+
+	private buildBookProfilePreviewText(
+		profile: EpubExportProfile,
+		sortedFiles: TFile[]
+	): string {
+		const lines: string[] = [];
+		lines.push("Summary");
+		lines.push(`Tag query: ${profile.tagQuery}`);
+		lines.push(`Sort mode: ${profile.sortMode}`);
+		lines.push(`Resolved chapters: ${sortedFiles.length}`);
+		lines.push("");
+		lines.push("Chapters (ordered)");
+
+		if (sortedFiles.length === 0) {
+			lines.push("(none)");
+		} else {
+			for (let index = 0; index < sortedFiles.length; index += 1) {
+				const file = sortedFiles[index];
+				if (!file) {
+					continue;
+				}
+				lines.push(`${index + 1}. ${file.basename} (${file.path})`);
 			}
 		}
 

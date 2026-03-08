@@ -47,15 +47,17 @@ export function parseTopLevelCalloutBlocks(markdown: string): ParsedCalloutBlock
 				break;
 			}
 
+			if (!startsWithQuoteDepth(bodyLine, depth)) {
+				break;
+			}
+
 			if (bodyLine.trim().length === 0) {
-				// Keep empty lines in callout body while preserving boundaries.
+				// We keep purely empty lines if they actually have the quote depth,
+				// but startsWithQuoteDepth already handles that.
+				// Wait, if it's strictly empty "", startsWithQuoteDepth will return false.
 				bodyLines.push("");
 				endLine = j + 1;
 				continue;
-			}
-
-			if (!startsWithQuoteDepth(bodyLine, depth)) {
-				break;
 			}
 
 			bodyLines.push(stripQuoteDepth(bodyLine, depth));
