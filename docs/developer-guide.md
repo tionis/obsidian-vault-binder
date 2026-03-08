@@ -1,6 +1,6 @@
 # Vault Binder Developer Guide
 
-Last updated: 2026-03-03
+Last updated: 2026-03-08
 
 This guide is the canonical developer reference for current plugin behavior. Keep it aligned with code and the in-plugin help view.
 
@@ -61,24 +61,27 @@ This guide is the canonical developer reference for current plugin behavior. Kee
 
 Source: `src/epub/tagQuerySelection.ts`
 
-- Split query by commas and whitespace.
-- Normalize each token to lowercase `#tag` format.
+- Split query by whitespace tokens.
+- Support include tags (`#tag`), exclude tags (`-#tag`), include paths (`path:folder`), and exclude paths (`-path:folder`).
+- Normalize tag tokens to lowercase `#tag` format.
 - Remove duplicates.
 - Matching uses metadata cache tags + frontmatter tags.
 - Hierarchical parents are auto-added for note tags (`#a/b/c` matches `#a` and `#a/b`).
-- `requireAllTags` decides `every()` vs `some()` matching.
+- `requireAllTags` decides `every()` vs `some()` matching for **inclusion tags** only. Exclusions and path filters are always mandatory.
 
-## Story note path parsing (`parseStoryNotePaths`)
+## Story note path parsing (`resolveStoryBookSelection`)
 
 Source: `src/epub/storyBookProfile.ts`
 
-- Split by newline or comma.
+- Supports recursive hierarchy of **Groups** (Parts/Acts) and **Notes**.
+- Note paths split by newline or comma.
 - Supported forms:
   - `path/to/note.md`
   - `path/to/note`
   - `[[path/to/note]]`
   - `[[path/to/note|Chapter title]]`
   - `path/to/note.md => Chapter title`
+- Supports optional **Metadata Overrides**: `partTitle` and `sceneHeader` prepended to chapter content.
 - Aliases (`|...`) and subpaths (`#...`) are stripped for resolution.
 - Leading slash is stripped.
 - Duplicate resolved notes are ignored (first wins).
@@ -126,7 +129,18 @@ Source: `src/epub/imageAssets.ts`, `src/epub/xhtml/renderSupportedNodes.ts`, `sr
 - Supported Fancy A Story nodes are rendered through `renderSupportedNodesAsXhtml`.
 - Notes without supported nodes use `renderPlainMarkdownFallbackAsXhtml`.
 - Backlinks summary is appended to chapter body when inbound links from included chapters exist.
-- Timeline rendering now honors root/entry metadata for `skip`, `no-icon`, and `no-fancy`.
+- Timeline rendering now supports horizontal/numbered layouts and honors root/entry metadata for `skip`, `no-icon`, and `no-fancy`.
+
+## Automated tests
+
+- Unit tests: `scripts/unit-tests.mjs` (Parsing and utility logic).
+- Snapshot tests: `scripts/snapshot-tests.mjs` (XHTML rendering consistency).
+- Integration tests: `scripts/integration-tests.mjs` (Full fixture build + `epubchecker` validation).
+
+Run all tests:
+```bash
+npm test
+```
 
 ## Regression fixtures
 
@@ -150,11 +164,11 @@ Do not merge/commit behavior changes without these documentation updates.
 ## QA checklist for changes
 
 1. `npm run lint`
-2. `npm run build`
-3. `npm run build:fixtures`
-4. `npm run validate:epub -- docs/fixtures/output`
-5. Manual smoke in Obsidian:
+2. `npm test`
+3. Manual smoke in Obsidian:
   - Open Book manager and Help views
   - Run at least one wiki export and one story export
+  - Verify story hierarchy and metadata overrides
   - Verify config note persistence
   - Verify mapped audience callouts on one sample note
+  - Run "Cleanup exports" and verify trash behavior

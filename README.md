@@ -10,18 +10,24 @@ Obsidian community plugin to compile wiki-style notes into EPUB ebooks.
 - Export a tag-selected collection as a multi-chapter EPUB.
 - Export a configured profile (name + tag query + match mode + sorting) as a multi-chapter EPUB.
 - Export curated story-book profiles with explicit ordered note entries.
+- Support for **Story Hierarchy** (Nested Parts/Acts) in story profiles.
+- Add optional **Chapter Metadata** (Part headers and Scene headers) to story entries.
 - Manage wiki and story books through a dedicated in-app book manager command.
+- **Cleanup and retention** command to prune old exports from the output folder.
 - Store each book profile as a managed Markdown note inside a configurable vault folder.
 - Apply audience-based content censorship during export.
 - Overwrite exports using stable file names (`<book name>.epub`) in the configured output folder.
 - Embed referenced image assets directly in EPUB output for supported image-based nodes.
 - Apply configurable default EPUB metadata (language and creator) across exports.
+- **Enhanced Tag Queries** with support for exclude tags (`-#tag`) and path filters (`path:folder`, `-path:folder`).
+- Comprehensive **Automated Test Suite** (unit, snapshot, and integration tests).
 
 Planning docs:
 
 - `docs/feature-matrix.md` (theme feature coverage map)
 - `docs/asset-coverage.md` (image/media support matrix and fallback policy)
 - `docs/roadmap.md` (phased roadmap and TODO plan)
+- `docs/releasing.md` (release checklist and automated tests)
 
 Open the book management page with the command **Open book manager**.
 In story entries, use **Add active note** to append the currently open note path.
@@ -31,12 +37,14 @@ Open the built-in help page with **Open vault binder help** for a full in-app re
 
 Quick tag selection export is configured in the book manager page under **Wiki books**:
 
-- `Tag selection query`: comma or space-separated tags, for example:
-  - `#lorebook/campaign/awesome`
-  - `#lorebook #npc`
+- `Tag selection query`: space-separated tokens supporting:
+  - Include tags: `#lorebook`
+  - Exclude tags: `-#secret` or `-secret`
+  - Include paths: `path:campaign/lore`
+  - Exclude paths: `-path:temp`
 - `Require all tags for selection`:
-  - Off: notes with any query tag are included.
-  - On: notes must contain every query tag.
+  - Off: notes with any inclusion query tag are included.
+  - On: notes must contain every inclusion query tag.
 - `Tag selection chapter sort`:
   - Path/title/modified-time ordering for generated chapters.
 
@@ -51,8 +59,8 @@ Profiles are configured in the book manager page under **Wiki books**.
 Each profile includes:
 
 - Name (used in book title and file name)
-- Tag query
-- Match mode (all tags vs any tag)
+- Tag query (supports inclusion, exclusion, and path filters)
+- Match mode (all inclusion tags vs any inclusion tag)
 - Chapter sort mode (path/title/modified time)
 
 Use the command **Export book profile as epub** to select and export a profile.
@@ -65,20 +73,23 @@ Story profiles are configured in the book manager page under **Story books**.
 Each story profile includes:
 
 - Name (used in book title and file name)
-- Ordered entries with optional entry title
+- **Hierarchical entries**: organize notes into nested **Parts** or **Acts**.
+- Ordered entries with optional entry title.
+- **Metadata**: optional Part header and Scene header prepended to chapter content.
 - Note paths per entry (newline or comma separated)
 - Optional per-note chapter title override syntax: `path/to/note.md => Chapter title`
 - Optional wikilink alias syntax for chapter title: `[[path/to/note|Chapter title]]`
 
 Use the command **Export story book profile as epub** to select and export a story profile.
 Use **Export default story book profile as epub** for one-click export of the configured default story profile.
-Use **Preview story book profile selection** to inspect chapter ordering and missing paths before export.
+Use **Preview selection** in the Book Manager to inspect chapter ordering, hierarchy, and missing paths before export.
 
 ## Output behavior
 
 - Exports always write to a stable file path in the global output folder.
 - File names are based on the book name (or active note name), not version suffixes.
 - Existing files with the same name are overwritten.
+- **Cleanup and retention**: Use the **Cleanup exports** button in the Book Manager to prune old versions based on a retention policy (keep N latest).
 - EPUB metadata includes:
   - Book identifier (`dc:identifier`) derived from the book config ID when available.
   - Export timestamp (`dc:date`) and modified timestamp (`dcterms:modified`).
@@ -148,7 +159,7 @@ The parser/renderer currently supports a growing subset of Fancy A Story callout
 - Additional callouts: clue, full-width-image aliases, polaroid, tooltip, grid, masonry.
 - Cssclass features: background image, banner variants, footer image variants, note accent, compact mode, bullet threading.
 - Custom sheet start: autopsy (sectionized fallback renderer with metadata and known area mapping).
-- Timeline metadata handling includes `skip`, `no-icon`, and `no-fancy` variants in EPUB output.
+- Timeline metadata handling includes `skip`, `no-icon`, and `no-fancy` variants in EPUB output. **Improved horizontal and numbered layouts**.
 
 Notes without supported renderable blocks are exported using a structured markdown fallback renderer.
 When an image reference cannot be resolved to a supported image file, a textual fallback is rendered instead.
@@ -179,6 +190,12 @@ Lint:
 
 ```bash
 npm run lint
+```
+
+**Run automated tests** (unit, snapshot, and integration):
+
+```bash
+npm test
 ```
 
 Validate EPUB output with EPUBCheck:
@@ -233,4 +250,5 @@ Then reload Obsidian and enable **Settings -> Community plugins**.
 - `docs/feature-matrix.md` (Fancy A Story feature mapping)
 - `docs/asset-coverage.md` (media support and unresolved fallback behavior)
 - `docs/roadmap.md` (current roadmap and release planning)
+- `docs/releasing.md` (release checklist and automated tests)
 - `docs/fixtures/README.md` (regression fixture notes and validation workflow)
