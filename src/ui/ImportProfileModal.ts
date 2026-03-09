@@ -2,7 +2,9 @@ import { App, Modal, Notice, Setting, parseYaml } from "obsidian";
 import {
 	createNewExportProfile,
 	createNewStoryBookProfile,
+	type EpubChapterSortMode,
 	type EpubExportProfile,
+	type StoryBookItem,
 	type StoryBookProfile,
 } from "../settings";
 
@@ -51,24 +53,27 @@ export class ImportProfileModal extends Modal {
 		}
 
 		try {
-			const parsed = parseYaml(this.yaml);
+			const parsed: unknown = parseYaml(this.yaml);
 			if (typeof parsed !== "object" || parsed === null) {
 				throw new Error("Invalid YAML structure.");
 			}
 
+			const data = parsed as Record<string, unknown>;
 			if (this.kind === "wiki") {
 				const profile = createNewExportProfile();
-				profile.name = (parsed as { name?: string }).name || "Imported wiki profile";
-				profile.audience = (parsed as { audience?: string }).audience || profile.audience;
-				profile.tagQuery = (parsed as { tagQuery?: string }).tagQuery || profile.tagQuery;
-				profile.requireAllTags = (parsed as { requireAllTags?: boolean }).requireAllTags ?? profile.requireAllTags;
-				profile.sortMode = (parsed as { sortMode?: string }).sortMode as any || profile.sortMode;
+				profile.name = typeof data.name === "string" ? data.name : "Imported wiki profile";
+				profile.audience = typeof data.audience === "string" ? data.audience : profile.audience;
+				profile.tagQuery = typeof data.tagQuery === "string" ? data.tagQuery : profile.tagQuery;
+				profile.requireAllTags = typeof data.requireAllTags === "boolean" ? data.requireAllTags : profile.requireAllTags;
+				profile.sortMode = typeof data.sortMode === "string" ? (data.sortMode as EpubChapterSortMode) : profile.sortMode;
 				this.onImport(profile);
 			} else {
 				const profile = createNewStoryBookProfile();
-				profile.name = (parsed as { name?: string }).name || "Imported story profile";
-				profile.audience = (parsed as { audience?: string }).audience || profile.audience;
-				profile.entries = (parsed as { entries?: any[] }).entries || profile.entries;
+				profile.name = typeof data.name === "string" ? data.name : "Imported story profile";
+				profile.audience = typeof data.audience === "string" ? data.audience : profile.audience;
+				if (Array.isArray(data.entries)) {
+					profile.entries = data.entries as StoryBookItem[];
+				}
 				this.onImport(profile);
 			}
 

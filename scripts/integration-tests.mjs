@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import process from "node:process";
 import { execSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +15,7 @@ console.log("--- Integration Tests ---");
 console.log("\n1. Building regression fixtures...");
 try {
 	execSync("npm run build:fixtures", { stdio: "inherit", cwd: repoRoot });
-} catch (error) {
+} catch {
 	console.error("❌ Failed to build regression fixtures.");
 	process.exit(1);
 }
@@ -27,7 +28,7 @@ try {
 		cwd: repoRoot,
 	});
 	console.log("\n✅ Integration tests passed! ✨");
-} catch (error) {
+} catch {
 	console.error("\n❌ EPUB validation failed.");
 	process.exit(1);
 }

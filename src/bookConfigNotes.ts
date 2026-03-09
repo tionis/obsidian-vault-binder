@@ -2,12 +2,9 @@ import { TFile, parseYaml, stringifyYaml } from "obsidian";
 import type VaultBinderPlugin from "./main";
 import {
 	createNewStoryBookEntry,
-	createNewStoryBookGroup,
 	ensureExportProfiles,
 	type EpubExportProfile,
 	type EpubChapterSortMode,
-	type StoryBookEntry,
-	type StoryBookGroup,
 	type StoryBookItem,
 	type StoryBookProfile,
 } from "./settings";
@@ -325,7 +322,7 @@ function buildStoryConfigNoteContent(profile: StoryBookProfile, isDefault: boole
 	return `---\n${frontmatter}\n---\n\n# ${profile.name}\n\nManaged by vault-binder.\n`;
 }
 
-function serializeStoryItems(items: StoryBookItem[]): any[] {
+function serializeStoryItems(items: StoryBookItem[]): Record<string, unknown>[] {
 	return items.map((item) => {
 		if (item.kind === "group") {
 			return {

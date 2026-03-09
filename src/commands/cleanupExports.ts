@@ -1,4 +1,4 @@
-import { Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
+import { Modal, Notice, Setting, TFile } from "obsidian";
 import type VaultBinderPlugin from "../main";
 import { normalizeVaultFolderPath } from "../utils/vaultPaths";
 
@@ -17,9 +17,9 @@ class EpubCleanupModal extends Modal {
 		const { contentEl } = this;
 		contentEl.empty();
 
-		contentEl.createEl("h2", { text: "Cleanup exported ebooks" });
+		contentEl.createEl("h2", { text: "Clean up exported books" });
 		contentEl.createEl("p", {
-			text: "Prune old EPUB files from your configured output folder to save space and keep your vault clean.",
+			text: "Prune old epub files from your configured output folder to save space and keep your vault clean.",
 		});
 
 		const outputFolder = normalizeVaultFolderPath(this.plugin.settings.bookOutputFolder);
@@ -71,7 +71,7 @@ class EpubCleanupModal extends Modal {
 		});
 
 		if (files.length === 0) {
-			new Notice("No EPUB files found in the output folder.");
+			new Notice("No epub files found in the output folder.");
 			return;
 		}
 
@@ -87,10 +87,10 @@ class EpubCleanupModal extends Modal {
 		}
 
 		let deletedCount = 0;
-		for (const [name, list] of filesByName.entries()) {
+		for (const list of filesByName.values()) {
 			if (this.retentionCount === 0) {
 				for (const file of list) {
-					await this.app.vault.trash(file, true);
+					await this.app.fileManager.trashFile(file);
 					deletedCount += 1;
 				}
 				continue;
@@ -100,7 +100,7 @@ class EpubCleanupModal extends Modal {
 			list.sort((a, b) => b.stat.mtime - a.stat.mtime);
 			const toDelete = list.slice(this.retentionCount);
 			for (const file of toDelete) {
-				await this.app.vault.trash(file, true);
+				await this.app.fileManager.trashFile(file);
 				deletedCount += 1;
 			}
 		}

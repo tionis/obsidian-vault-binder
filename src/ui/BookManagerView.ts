@@ -3,6 +3,7 @@ import {
 	ItemView,
 	Notice,
 	TFile,
+	stringifyYaml,
 	type WorkspaceLeaf,
 } from "obsidian";
 import type VaultBinderPlugin from "../main";
@@ -34,7 +35,6 @@ import {
 	ensureExportProfiles,
 	type EpubChapterSortMode,
 	type EpubExportProfile,
-	type StoryBookEntry,
 	type StoryBookItem,
 	type StoryBookProfile,
 } from "../settings";
@@ -50,6 +50,7 @@ import { sortMarkdownFilesForExport } from "../epub/chapterSorting";
 import { normalizeVaultFolderPath } from "../utils/vaultPaths";
 import { ProfilePreviewModal } from "./ProfilePreviewModal";
 import { ImportProfileModal } from "./ImportProfileModal";
+import { ConfirmationModal } from "./ConfirmationModal";
 import { TagPickerModal, type TagSuggestion } from "./TagPickerModal";
 import { openPluginHelpView } from "./PluginHelpView";
 
@@ -263,11 +264,13 @@ export class BookManagerView extends ItemView {
 		this.renderQuickTagSelectionCard(container);
 
 		const toolbar = container.createDiv({ cls: "vault-binder-book-toolbar" });
-		new ButtonComponent(toolbar).setButtonText("Add wiki profile").onClick(async () => {
-			this.plugin.settings.exportProfiles.push(
-				createNewExportProfile(this.plugin.settings.tagSelectionQuery)
-			);
-			await this.saveAndRender();
+		new ButtonComponent(toolbar).setButtonText("Add wiki profile").onClick(() => {
+			void (async () => {
+				this.plugin.settings.exportProfiles.push(
+					createNewExportProfile(this.plugin.settings.tagSelectionQuery)
+				);
+				await this.saveAndRender();
+			})();
 		});
 		new ButtonComponent(toolbar).setButtonText("Import wiki profile").onClick(() => {
 			new ImportProfileModal(this.plugin.app, "wiki", (profile) => {
@@ -277,27 +280,36 @@ export class BookManagerView extends ItemView {
 		});
 
 		if (this.plugin.settings.exportProfiles.length > 1) {
-			new ButtonComponent(toolbar).setButtonText("Duplicate all").onClick(async () => {
-				const duplicates: EpubExportProfile[] = [];
-				for (const profile of this.plugin.settings.exportProfiles) {
-					const duplicate = createNewExportProfile(profile.tagQuery);
-					duplicate.name = `${profile.name} copy`.trim();
-					duplicate.audience = profile.audience;
-					duplicate.requireAllTags = profile.requireAllTags;
-					duplicate.sortMode = profile.sortMode;
-					duplicates.push(duplicate);
-				}
-				this.plugin.settings.exportProfiles.push(...duplicates);
-				await this.saveAndRender();
+			new ButtonComponent(toolbar).setButtonText("Duplicate all").onClick(() => {
+				void (async () => {
+					const duplicates: EpubExportProfile[] = [];
+					for (const profile of this.plugin.settings.exportProfiles) {
+						const duplicate = createNewExportProfile(profile.tagQuery);
+						duplicate.name = `${profile.name} copy`.trim();
+						duplicate.audience = profile.audience;
+						duplicate.requireAllTags = profile.requireAllTags;
+						duplicate.sortMode = profile.sortMode;
+						duplicates.push(duplicate);
+					}
+					this.plugin.settings.exportProfiles.push(...duplicates);
+					await this.saveAndRender();
+				})();
 			});
 			new ButtonComponent(toolbar)
 				.setButtonText("Delete all")
 				.setWarning()
-				.onClick(async () => {
-					if (confirm("Are you sure you want to delete ALL wiki profiles?")) {
-						this.plugin.settings.exportProfiles = [];
-						await this.saveAndRender();
-					}
+				.onClick(() => {
+					new ConfirmationModal(
+						this.plugin.app,
+						"Delete all wiki profiles",
+						"Are you sure you want to delete ALL wiki profiles?",
+						() => {
+							void (async () => {
+								this.plugin.settings.exportProfiles = [];
+								await this.saveAndRender();
+							})();
+						}
+					).open();
 				});
 		}
 
@@ -342,10 +354,10 @@ export class BookManagerView extends ItemView {
 			);
 		}).setDisabled(this.isBuildRunning);
 		new ButtonComponent(actions).setButtonText("Preview selection").onClick(() => {
-			const query = parseTagQuery(this.plugin.settings.tagSelectionQuery);
+			const queryForPreview = parseTagQuery(this.plugin.settings.tagSelectionQuery);
 			const matchingFiles = getMatchingFilesForTagQuery(
 				this.plugin,
-				query,
+				queryForPreview,
 				this.plugin.settings.tagSelectionRequireAll
 			);
 			const sortedFiles = sortMarkdownFilesForExport(
@@ -441,10 +453,10 @@ export class BookManagerView extends ItemView {
 			);
 		}).setDisabled(this.isBuildRunning);
 		new ButtonComponent(actions).setButtonText("Preview selection").onClick(() => {
-			const query = parseTagQuery(profile.tagQuery);
+			const queryForPreview = parseTagQuery(profile.tagQuery);
 			const matchingFiles = getMatchingFilesForTagQuery(
 				this.plugin,
-				query,
+				queryForPreview,
 				profile.requireAllTags
 			);
 			const sortedFiles = sortMarkdownFilesForExport(matchingFiles, profile.sortMode);
@@ -460,34 +472,40 @@ export class BookManagerView extends ItemView {
 		new ButtonComponent(actions)
 			.setButtonText(isDefault ? "Default" : "Set default")
 			.setDisabled(isDefault)
-			.onClick(async () => {
-				this.plugin.settings.defaultExportProfileId = profile.id;
-				await this.saveAndRender();
+			.onClick(() => {
+				void (async () => {
+					this.plugin.settings.defaultExportProfileId = profile.id;
+					await this.saveAndRender();
+				})();
 			});
-		new ButtonComponent(actions).setButtonText("Duplicate").onClick(async () => {
-			const duplicate = createNewExportProfile(profile.tagQuery);
-			duplicate.name = `${profile.name} copy`.trim();
-			duplicate.audience = profile.audience;
-			duplicate.requireAllTags = profile.requireAllTags;
-			duplicate.sortMode = profile.sortMode;
-			this.plugin.settings.exportProfiles.push(duplicate);
-			await this.saveAndRender();
+		new ButtonComponent(actions).setButtonText("Duplicate").onClick(() => {
+			void (async () => {
+				const duplicate = createNewExportProfile(profile.tagQuery);
+				duplicate.name = `${profile.name} copy`.trim();
+				duplicate.audience = profile.audience;
+				duplicate.requireAllTags = profile.requireAllTags;
+				duplicate.sortMode = profile.sortMode;
+				this.plugin.settings.exportProfiles.push(duplicate);
+				await this.saveAndRender();
+			})();
 		});
-		new ButtonComponent(actions).setButtonText("Export").onClick(async () => {
-			const { stringifyYaml } = require("obsidian");
+		new ButtonComponent(actions).setButtonText("Export").onClick(() => {
 			const yaml = stringifyYaml(profile);
-			await navigator.clipboard.writeText(yaml);
-			new Notice("Profile YAML copied to clipboard.");
+			void navigator.clipboard.writeText(yaml).then(() => {
+				new Notice("Profile YAML copied to clipboard.");
+			});
 		});
 
 		new ButtonComponent(actions)
 			.setButtonText("Delete")
 			.setWarning()
-			.onClick(async () => {
-				this.plugin.settings.exportProfiles = this.plugin.settings.exportProfiles.filter(
-					(entry) => entry.id !== profile.id
-				);
-				await this.saveAndRender();
+			.onClick(() => {
+				void (async () => {
+					this.plugin.settings.exportProfiles = this.plugin.settings.exportProfiles.filter(
+						(entry) => entry.id !== profile.id
+					);
+					await this.saveAndRender();
+				})();
 			});
 
 		this.renderTextInput(card, "Name", profile.name, async (value) => {
@@ -532,9 +550,11 @@ export class BookManagerView extends ItemView {
 
 	private renderStoryBooks(container: HTMLElement): void {
 		const toolbar = container.createDiv({ cls: "vault-binder-book-toolbar" });
-		new ButtonComponent(toolbar).setButtonText("Add story profile").onClick(async () => {
-			this.plugin.settings.storyBookProfiles.push(createNewStoryBookProfile());
-			await this.saveAndRender();
+		new ButtonComponent(toolbar).setButtonText("Add story profile").onClick(() => {
+			void (async () => {
+				this.plugin.settings.storyBookProfiles.push(createNewStoryBookProfile());
+				await this.saveAndRender();
+			})();
 		});
 		new ButtonComponent(toolbar).setButtonText("Import story profile").onClick(() => {
 			new ImportProfileModal(this.plugin.app, "story", (profile) => {
@@ -544,26 +564,35 @@ export class BookManagerView extends ItemView {
 		});
 
 		if (this.plugin.settings.storyBookProfiles.length > 1) {
-			new ButtonComponent(toolbar).setButtonText("Duplicate all").onClick(async () => {
-				const duplicates: StoryBookProfile[] = [];
-				for (const profile of this.plugin.settings.storyBookProfiles) {
-					const duplicate = createNewStoryBookProfile();
-					duplicate.name = `${profile.name} copy`.trim();
-					duplicate.audience = profile.audience;
-					duplicate.entries = this.duplicateStoryItems(profile.entries);
-					duplicates.push(duplicate);
-				}
-				this.plugin.settings.storyBookProfiles.push(...duplicates);
-				await this.saveAndRender();
+			new ButtonComponent(toolbar).setButtonText("Duplicate all").onClick(() => {
+				void (async () => {
+					const duplicates: StoryBookProfile[] = [];
+					for (const profile of this.plugin.settings.storyBookProfiles) {
+						const duplicate = createNewStoryBookProfile();
+						duplicate.name = `${profile.name} copy`.trim();
+						duplicate.audience = profile.audience;
+						duplicate.entries = this.duplicateStoryItems(profile.entries);
+						duplicates.push(duplicate);
+					}
+					this.plugin.settings.storyBookProfiles.push(...duplicates);
+					await this.saveAndRender();
+				})();
 			});
 			new ButtonComponent(toolbar)
 				.setButtonText("Delete all")
 				.setWarning()
-				.onClick(async () => {
-					if (confirm("Are you sure you want to delete ALL story profiles?")) {
-						this.plugin.settings.storyBookProfiles = [];
-						await this.saveAndRender();
-					}
+				.onClick(() => {
+					new ConfirmationModal(
+						this.plugin.app,
+						"Delete all story profiles",
+						"Are you sure you want to delete ALL story profiles?",
+						() => {
+							void (async () => {
+								this.plugin.settings.storyBookProfiles = [];
+								await this.saveAndRender();
+							})();
+						}
+					).open();
 				});
 		}
 
@@ -597,9 +626,11 @@ export class BookManagerView extends ItemView {
 		new ButtonComponent(actions)
 			.setButtonText(isDefault ? "Default" : "Set default")
 			.setDisabled(isDefault)
-			.onClick(async () => {
-				this.plugin.settings.defaultStoryBookProfileId = profile.id;
-				await this.saveAndRender();
+			.onClick(() => {
+				void (async () => {
+					this.plugin.settings.defaultStoryBookProfileId = profile.id;
+					await this.saveAndRender();
+				})();
 			});
 		new ButtonComponent(actions).setButtonText("Preview selection").onClick(() => {
 			const selection = resolveStoryBookSelection(this.plugin, profile);
@@ -611,28 +642,32 @@ export class BookManagerView extends ItemView {
 				previewText
 			).open();
 		});
-		new ButtonComponent(actions).setButtonText("Duplicate").onClick(async () => {
-			const duplicate = createNewStoryBookProfile();
-			duplicate.name = `${profile.name} copy`.trim();
-			duplicate.audience = profile.audience;
-			duplicate.entries = this.duplicateStoryItems(profile.entries);
-			this.plugin.settings.storyBookProfiles.push(duplicate);
-			await this.saveAndRender();
+		new ButtonComponent(actions).setButtonText("Duplicate").onClick(() => {
+			void (async () => {
+				const duplicate = createNewStoryBookProfile();
+				duplicate.name = `${profile.name} copy`.trim();
+				duplicate.audience = profile.audience;
+				duplicate.entries = this.duplicateStoryItems(profile.entries);
+				this.plugin.settings.storyBookProfiles.push(duplicate);
+				await this.saveAndRender();
+			})();
 		});
-		new ButtonComponent(actions).setButtonText("Export").onClick(async () => {
-			const { stringifyYaml } = require("obsidian");
+		new ButtonComponent(actions).setButtonText("Export").onClick(() => {
 			const yaml = stringifyYaml(profile);
-			await navigator.clipboard.writeText(yaml);
-			new Notice("Profile YAML copied to clipboard.");
+			void navigator.clipboard.writeText(yaml).then(() => {
+				new Notice("Profile YAML copied to clipboard.");
+			});
 		});
 
 		new ButtonComponent(actions)
 			.setButtonText("Delete")
 			.setWarning()
-			.onClick(async () => {
-				this.plugin.settings.storyBookProfiles =
-					this.plugin.settings.storyBookProfiles.filter((entry) => entry.id !== profile.id);
-				await this.saveAndRender();
+			.onClick(() => {
+				void (async () => {
+					this.plugin.settings.storyBookProfiles =
+						this.plugin.settings.storyBookProfiles.filter((entry) => entry.id !== profile.id);
+					await this.saveAndRender();
+				})();
 			});
 
 		this.renderTextInput(card, "Name", profile.name, async (value) => {
@@ -659,7 +694,7 @@ export class BookManagerView extends ItemView {
 			});
 		}
 
-		card.createEl("h4", { text: "Chapters and Parts" });
+		card.createEl("h4", { text: "Chapters and parts" });
 		for (let index = 0; index < profile.entries.length; index += 1) {
 			const item = profile.entries[index];
 			if (!item) {
@@ -669,13 +704,17 @@ export class BookManagerView extends ItemView {
 		}
 
 		const addActions = card.createDiv({ cls: "vault-binder-book-actions" });
-		new ButtonComponent(addActions).setButtonText("Add note").onClick(async () => {
-			profile.entries.push(createNewStoryBookEntry());
-			await this.saveAndRender();
+		new ButtonComponent(addActions).setButtonText("Add note").onClick(() => {
+			void (async () => {
+				profile.entries.push(createNewStoryBookEntry());
+				await this.saveAndRender();
+			})();
 		});
-		new ButtonComponent(addActions).setButtonText("Add part").onClick(async () => {
-			profile.entries.push(createNewStoryBookGroup());
-			await this.saveAndRender();
+		new ButtonComponent(addActions).setButtonText("Add part").onClick(() => {
+			void (async () => {
+				profile.entries.push(createNewStoryBookGroup());
+				await this.saveAndRender();
+			})();
 		});
 	}
 
@@ -815,60 +854,68 @@ export class BookManagerView extends ItemView {
 		new ButtonComponent(actions)
 			.setButtonText("Up")
 			.setDisabled(index === 0)
-			.onClick(async () => {
-				const previous = items[index - 1];
-				const current = items[index];
-				if (!previous || !current) {
-					return;
-				}
-				items[index - 1] = current;
-				items[index] = previous;
-				await this.saveAndRender();
+			.onClick(() => {
+				void (async () => {
+					const previous = items[index - 1];
+					const current = items[index];
+					if (!previous || !current) {
+						return;
+					}
+					items[index - 1] = current;
+					items[index] = previous;
+					await this.saveAndRender();
+				})();
 			});
 		new ButtonComponent(actions)
 			.setButtonText("Down")
 			.setDisabled(index >= items.length - 1)
-			.onClick(async () => {
-				const next = items[index + 1];
-				const current = items[index];
-				if (!next || !current) {
-					return;
-				}
-				items[index + 1] = current;
-				items[index] = next;
-				await this.saveAndRender();
+			.onClick(() => {
+				void (async () => {
+					const next = items[index + 1];
+					const current = items[index];
+					if (!next || !current) {
+						return;
+					}
+					items[index + 1] = current;
+					items[index] = next;
+					await this.saveAndRender();
+				})();
 			});
 		new ButtonComponent(actions)
 			.setButtonText("Delete")
 			.setWarning()
-			.onClick(async () => {
-				items.splice(index, 1);
-				await this.saveAndRender();
+			.onClick(() => {
+				void (async () => {
+					items.splice(index, 1);
+					await this.saveAndRender();
+				})();
 			});
 
 		if (item.kind === "note") {
-			new ButtonComponent(actions).setButtonText("Add active note").onClick(async () => {
-				const activeFile = this.plugin.app.workspace.getActiveFile();
-				if (!(activeFile instanceof TFile) || activeFile.extension !== "md") {
-					new Notice("Open a Markdown note to add it to this entry.");
-					return;
-				}
+			new ButtonComponent(actions).setButtonText("Add active note").onClick(() => {
+				void (async () => {
+					const activeFile = this.plugin.app.workspace.getActiveFile();
+					if (!(activeFile instanceof TFile) || activeFile.extension !== "md") {
+						new Notice("Open a Markdown note to add it to this entry");
+						return;
+					}
 
-				const existing = item.notePaths.trim();
-				item.notePaths =
-					existing.length > 0 ? `${existing}\n${activeFile.path}` : activeFile.path;
-				await this.saveAndRender();
+					const existing = item.notePaths.trim();
+					item.notePaths =
+						existing.length > 0 ? `${existing}\n${activeFile.path}` : activeFile.path;
+					await this.saveAndRender();
+				})();
 			});
 
 			this.renderTextInput(card, "Entry title", item.title, async (value) => {
 				item.title = value.trim();
 				await this.saveAndRender();
 			});
-			this.renderTextInput(card, "Part header (optional)", item.partTitle || "", async (value) => {
+			this.renderTextInput(card, "Part header", item.partTitle || "", async (value) => {
 				item.partTitle = value.trim();
 				await this.saveAndRender();
 			});
-			this.renderTextInput(card, "Scene header (optional)", item.sceneHeader || "", async (value) => {
+			this.renderTextInput(card, "Scene header", item.sceneHeader || "", async (value) => {
 				item.sceneHeader = value.trim();
 				await this.saveAndRender();
 			});
@@ -898,13 +945,17 @@ export class BookManagerView extends ItemView {
 			}
 
 			const groupActions = card.createDiv({ cls: "vault-binder-book-actions" });
-			new ButtonComponent(groupActions).setButtonText("Add note to part").onClick(async () => {
-				item.entries.push(createNewStoryBookEntry());
-				await this.saveAndRender();
+			new ButtonComponent(groupActions).setButtonText("Add note to part").onClick(() => {
+				void (async () => {
+					item.entries.push(createNewStoryBookEntry());
+					await this.saveAndRender();
+				})();
 			});
-			new ButtonComponent(groupActions).setButtonText("Add sub-part").onClick(async () => {
-				item.entries.push(createNewStoryBookGroup());
-				await this.saveAndRender();
+			new ButtonComponent(groupActions).setButtonText("Add sub-part").onClick(() => {
+				void (async () => {
+					item.entries.push(createNewStoryBookGroup());
+					await this.saveAndRender();
+				})();
 			});
 		}
 	}
@@ -944,7 +995,7 @@ export class BookManagerView extends ItemView {
 		if (availableTags.length === 0) {
 			container.createDiv({
 				cls: "vault-binder-book-meta",
-				text: "No indexed tags found yet. Open notes once so Obsidian can index their tags.",
+				text: "No indexed tags found yet.",
 			});
 			return;
 		}

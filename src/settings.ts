@@ -274,13 +274,16 @@ function normalizeStoryBookItems(items: StoryBookItem[]): void {
 			normalizeStoryBookItems(item.entries);
 		} else {
 			// Ensure kind is set for legacy entries missing it
-			(item as any).kind = "note";
+			if (!item.kind) {
+				(item as { kind: string }).kind = "note";
+			}
 			item.id = item.id?.trim() || createStoryEntryId();
 			item.title = item.title?.trim() || "";
-			item.sceneHeader = (item as any).sceneHeader?.trim() || "";
-			item.partTitle = (item as any).partTitle?.trim() || "";
+			item.sceneHeader = item.sceneHeader?.trim() || "";
+			item.partTitle = item.partTitle?.trim() || "";
 			item.notePaths = item.notePaths?.trim() || "";
 		}
+
 	}
 }
 
