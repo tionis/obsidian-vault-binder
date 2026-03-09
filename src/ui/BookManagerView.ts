@@ -550,12 +550,7 @@ export class BookManagerView extends ItemView {
 					const duplicate = createNewStoryBookProfile();
 					duplicate.name = `${profile.name} copy`.trim();
 					duplicate.audience = profile.audience;
-					duplicate.entries = profile.entries.map((entry) => {
-						const copied = createNewStoryBookEntry();
-						copied.title = entry.title;
-						copied.notePaths = entry.notePaths;
-						return copied;
-					});
+					duplicate.entries = this.duplicateStoryItems(profile.entries);
 					duplicates.push(duplicate);
 				}
 				this.plugin.settings.storyBookProfiles.push(...duplicates);
@@ -620,12 +615,7 @@ export class BookManagerView extends ItemView {
 			const duplicate = createNewStoryBookProfile();
 			duplicate.name = `${profile.name} copy`.trim();
 			duplicate.audience = profile.audience;
-			duplicate.entries = profile.entries.map((entry) => {
-				const copied = createNewStoryBookEntry();
-				copied.title = entry.title;
-				copied.notePaths = entry.notePaths;
-				return copied;
-			});
+			duplicate.entries = this.duplicateStoryItems(profile.entries);
 			this.plugin.settings.storyBookProfiles.push(duplicate);
 			await this.saveAndRender();
 		});
@@ -1286,6 +1276,23 @@ export class BookManagerView extends ItemView {
 		}
 
 		return lines.join("\n");
+	}
+
+	private duplicateStoryItems(items: StoryBookItem[]): StoryBookItem[] {
+		return items.map((item) => {
+			if (item.kind === "group") {
+				const group = createNewStoryBookGroup();
+				group.title = item.title;
+				group.entries = this.duplicateStoryItems(item.entries);
+				return group;
+			}
+			const entry = createNewStoryBookEntry();
+			entry.title = item.title;
+			entry.notePaths = item.notePaths;
+			entry.partTitle = item.partTitle;
+			entry.sceneHeader = item.sceneHeader;
+			return entry;
+		});
 	}
 }
 

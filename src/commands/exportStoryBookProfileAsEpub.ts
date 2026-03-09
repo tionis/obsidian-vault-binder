@@ -1,7 +1,7 @@
 import { Notice, SuggestModal } from "obsidian";
 import type VaultBinderPlugin from "../main";
-import type { StoryBookProfile } from "../settings";
-import { buildEpubBookAsync, type EpubBookItem, type EpubBookChapter } from "../epub/buildEpubBook";
+import type { StoryBookProfile, StoryBookItem } from "../settings";
+import { buildEpubBookAsync, type EpubBookItem } from "../epub/buildEpubBook";
 import { buildVaultBinderIdentifier } from "../epub/bookIdentifiers";
 import { resolveStoryBookSelection, type ResolvedStoryBookGroup } from "../epub/storyBookProfile";
 import { buildRenderableChapters } from "../epub/tagQuerySelection";
@@ -42,7 +42,7 @@ export async function exportStoryBookProfileByIdAsEpub(
 ): Promise<void> {
 	const profile = plugin.settings.storyBookProfiles.find((entry) => entry.id === profileId);
 	if (!profile) {
-		new Notice("Selected story profile was not found.");
+		new Notice("Selected export profile was not found.");
 		return;
 	}
 
@@ -110,7 +110,6 @@ async function exportUsingStoryProfile(
 		selection.chapterSceneHeaderByPath,
 		selection.chapterPartTitleByPath
 	);
-
 
 	// Build the final hierarchical item list for the EPUB builder
 	const chapterLookup = buildChapterLookup(renderableChapters, chapterSourcePaths);
@@ -244,15 +243,9 @@ class StoryProfileSuggestModal extends SuggestModal<StoryBookProfile> {
 
 	renderSuggestion(profile: StoryBookProfile, el: HTMLElement): void {
 		el.createEl("div", { text: profile.name });
-		const chapterCount = profile.entries.reduce((count, entry) => {
-			const segments = entry.notePaths
-				.split(/[\r\n,]+/)
-				.map((part) => part.trim())
-				.filter(Boolean);
-			return count + segments.length;
-		}, 0);
+		const chapterCount = countNotesInItems(profile.entries);
 		const details = [
-			`${profile.entries.length} entries`,
+			`${profile.entries.length} items`,
 			`${chapterCount} listed notes`,
 			describeGlobalOutputFolder(this.plugin),
 		];
@@ -269,6 +262,22 @@ class StoryProfileSuggestModal extends SuggestModal<StoryBookProfile> {
 			this.resolve(null);
 		}
 	}
+}
+
+function countNotesInItems(items: StoryBookItem[]): number {
+	let count = 0;
+	for (const item of items) {
+		if (item.kind === "group") {
+			count += countNotesInItems(item.entries);
+		} else {
+			const segments = item.notePaths
+				.split(/[\r\n,]+/)
+				.map((part) => part.trim())
+				.filter(Boolean);
+			count += segments.length;
+		}
+	}
+	return count;
 }
 
 async function getStoryProfilePath(

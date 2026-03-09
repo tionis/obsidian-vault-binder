@@ -1,6 +1,6 @@
 import { Notice, SuggestModal } from "obsidian";
 import type VaultBinderPlugin from "../main";
-import type { StoryBookProfile } from "../settings";
+import type { StoryBookProfile, StoryBookItem } from "../settings";
 import {
 	parseStoryNotePaths,
 	resolveStoryBookSelection,
@@ -70,12 +70,9 @@ class StoryProfileSuggestModal extends SuggestModal<StoryBookProfile> {
 
 	renderSuggestion(profile: StoryBookProfile, el: HTMLElement): void {
 		el.createEl("div", { text: profile.name });
-		const listedNotes = profile.entries.reduce(
-			(count, entry) => count + parseStoryNotePaths(entry.notePaths).length,
-			0
-		);
+		const listedNotes = countNotesInItems(profile.entries);
 		const details = [
-			`${profile.entries.length} entries`,
+			`${profile.entries.length} items`,
 			`${listedNotes} listed notes`,
 		];
 		el.createEl("small", { text: details.join(" | ") });
@@ -93,13 +90,25 @@ class StoryProfileSuggestModal extends SuggestModal<StoryBookProfile> {
 	}
 }
 
+function countNotesInItems(items: StoryBookItem[]): number {
+	let count = 0;
+	for (const item of items) {
+		if (item.kind === "group") {
+			count += countNotesInItems(item.entries);
+		} else {
+			count += parseStoryNotePaths(item.notePaths).length;
+		}
+	}
+	return count;
+}
+
 function buildStoryProfilePreviewText(
 	profile: StoryBookProfile,
 	selection: ResolvedStoryBookSelection
 ): string {
 	const lines: string[] = [];
 	lines.push("Summary");
-	lines.push(`Entries: ${profile.entries.length}`);
+	lines.push(`Top-level items: ${profile.entries.length}`);
 	lines.push(`Resolved chapters: ${selection.files.length}`);
 	lines.push(`Missing paths: ${selection.missingPaths.length}`);
 	lines.push(`Duplicate paths ignored: ${selection.duplicateCount}`);

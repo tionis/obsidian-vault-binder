@@ -4,7 +4,7 @@ import {
 	createNewStoryBookProfile,
 	type EpubExportProfile,
 	type StoryBookProfile,
-} from "./settings";
+} from "../settings";
 
 export type ImportKind = "wiki" | "story";
 

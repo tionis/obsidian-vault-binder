@@ -90,7 +90,7 @@ class EpubCleanupModal extends Modal {
 		for (const [name, list] of filesByName.entries()) {
 			if (this.retentionCount === 0) {
 				for (const file of list) {
-					await this.app.vault.trashFile(file);
+					await this.app.vault.trash(file, true);
 					deletedCount += 1;
 				}
 				continue;
@@ -100,7 +100,7 @@ class EpubCleanupModal extends Modal {
 			list.sort((a, b) => b.stat.mtime - a.stat.mtime);
 			const toDelete = list.slice(this.retentionCount);
 			for (const file of toDelete) {
-				await this.app.vault.trashFile(file);
+				await this.app.vault.trash(file, true);
 				deletedCount += 1;
 			}
 		}
